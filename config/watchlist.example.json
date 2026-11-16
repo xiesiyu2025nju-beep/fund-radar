@@ -1,0 +1,63 @@
+{
+  "_readme": [
+    "把本文件复制为 config/watchlist.local.json 后改成你自己的持仓（该文件已被 .gitignore 排除）。",
+    "code        场外基金代码（天天基金/支付宝里那个 6 位代码）",
+    "proxy       跟踪标的的行情代码，腾讯格式：sh/sz + 代码，港股指数的写法是 hkHSI、hkHSTECH",
+    "qdii        true 时简报会提示净值滞后 T+1~T+2",
+    "weight      可选，0~1 的仓位占比；不填则集中度按等权估算",
+    "asset_class 可选，用于统计类别敞口，例如「A股红利」「海外科技」「商品·黄金」",
+    "drivers     该品种的主要影响因素，会原样进简报",
+    "note        口径提示（跟踪误差、费率、规模特征等）"
+  ],
+  "settings": {
+    "title": "基金雷达简报",
+    "session_label": "决策前",
+    "mail_to": ""
+  },
+  "holdings": [
+    {
+      "code": "110020",
+      "name": "易方达沪深300ETF联接A",
+      "short": "沪深300联接",
+      "asset_class": "A股宽基",
+      "proxy": "sh510310",
+      "proxy_name": "沪深300ETF易方达",
+      "qdii": false,
+      "drivers": "国内盈利预期与政策、无风险利率、外资与两融资金、汇率",
+      "note": "指数联接基金，跟踪误差小；留有少量现金应对申赎"
+    },
+    {
+      "code": "000217",
+      "name": "华安黄金易ETF联接A",
+      "short": "黄金联接",
+      "asset_class": "商品·黄金",
+      "proxy": "sh518880",
+      "proxy_name": "黄金ETF华安",
+      "qdii": false,
+      "drivers": "美债实际利率、美元指数、央行购金、地缘风险、通胀预期",
+      "note": "跟踪国内黄金现货，跟得比较准"
+    },
+    {
+      "code": "270042",
+      "name": "广发纳斯达克100指数(QDII)A",
+      "short": "纳指QDII",
+      "asset_class": "海外科技",
+      "proxy": "sh513100",
+      "proxy_name": "纳指ETF国泰",
+      "qdii": true,
+      "drivers": "美债利率与美联储路径、美国科技股盈利与AI资本开支、美元与人民币汇率",
+      "note": "QDII 净值滞后 T+1~T+2，盘中代理反映的是隔夜美股结果"
+    },
+    {
+      "code": "100032",
+      "name": "富国中证红利指数增强A",
+      "short": "红利增强",
+      "asset_class": "A股红利",
+      "proxy": "sh515080",
+      "proxy_name": "中证红利ETF招商",
+      "qdii": false,
+      "drivers": "国内无风险利率、险资与长线资金配置、股债性价比、风格轮动",
+      "note": "指数增强，含主动偏离，预估可信度略低于纯被动联接"
+    }
+  ]
+}

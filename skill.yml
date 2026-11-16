@@ -1,0 +1,49 @@
+name: fund-radar
+display_name: 基金雷达 · 位置估值与今日预估
+version: 1.0.0
+author: fund-radar contributors
+license: MIT
+language: zh-CN
+
+description: >-
+  基金/持仓监测 skill：用天天基金公开净值 + 腾讯/新浪公开行情，算清区间收益、回撤、历史分位、
+  位置温度、规模变化、今日涨跌预估（滚动一元回归，带可信度）、组合相关性与集中度，
+  并能一键渲染邮件安全 HTML 简报、用本地 SMTP 直发。可选联动 zhengxi-views 做观点对照。
+  所有指标机械可复现，不预测涨跌、不构成投资建议。
+
+instructions_file: SKILL.md
+readme: README.md
+
+resources:
+  - references/
+  - config/
+
+scripts:
+  - scripts/doctor.py         # 环境与数据源体检
+  - scripts/report.py         # 主入口：备齐全部数据（Markdown + JSON）
+  - scripts/funddata.py       # 净值与位置指标
+  - scripts/quotes.py         # 实时行情与日 K
+  - scripts/estimate.py       # 今日预估模型
+  - scripts/valuation.py      # 位置温度
+  - scripts/portfolio.py      # 相关性与集中度
+  - scripts/render_html.py    # HTML 简报渲染
+  - scripts/send_mail.py      # 本地 SMTP 直发
+  - scripts/run_daily.py      # 一键：抓数 → 渲染 → 发送
+
+requirements: requirements.txt
+
+keywords:
+  - 基金
+  - 持仓
+  - 基金日报
+  - 持仓简报
+  - 净值
+  - 估值
+  - 位置分位
+  - 今日预估
+  - 加仓减仓
+  - 相关性
+  - 集中度
+  - 邮件简报
+
+disclaimer: 研究与学习辅助，不构成投资建议；数据为公开披露内容，可能存在延迟或缺失。

@@ -1,0 +1,3 @@
+# 只需要一个第三方库：requests
+# 不需要 pandas / numpy —— 一元回归与统计量用纯 Python 足够，装得上比算得快更重要。
+requests>=2.28
