@@ -181,9 +181,20 @@ def render_fund_cards(rep, nar):
                          f'近20日 <span style="{color(m.get("d20"))}">{pct(m.get("d20"))}</span>　'
                          f'近60日 <span style="{color(m.get("d60"))}">{pct(m.get("d60"))}</span>　'
                          f'今年以来 <span style="{color(m.get("ytd"))}">{pct(m.get("ytd"))}</span>')
-            parts.append(f'<br>距历史最高 <span style="{color(m.get("from_high"))}">{pct(m.get("from_high"))}</span>　'
-                         f'近3年分位 {m.get("pctl_3y")}%　近3年最大回撤 {pct(m.get("mdd_3y"))}　'
-                         f'相对60日均线 <span style="{color(m.get("ma60_dev"))}">{pct(m.get("ma60_dev"))}</span>')
+            position_bits = []
+            if m.get("pctl_3y") is not None:
+                position_bits.append(f'近3年分位 {m["pctl_3y"]}%')
+            if m.get("pctl_1y") is not None:
+                position_bits.append(f'近1年分位 {m["pctl_1y"]}%')
+            if not position_bits and m.get("pctl_inception") is not None:
+                position_bits.append(f'成立以来分位 {m["pctl_inception"]}%')
+            if m.get("mdd_3y") is not None:
+                position_bits.append(f'近3年最大回撤 {pct(m["mdd_3y"])}')
+            position_bits.append(
+                f'相对60日均线 <span style="{color(m.get("ma60_dev"))}">{pct(m.get("ma60_dev"))}</span>'
+            )
+            parts.append(f'<br>距历史最高 <span style="{color(m.get("from_high"))}">'
+                         f'{pct(m.get("from_high"))}</span>　' + '　'.join(position_bits))
             if m.get("scale") is not None:
                 parts.append(f'<br>规模 {m.get("scale")} 亿元（{m.get("scale_date")}'
                              + (f'，环比 {pct(m.get("scale_chg"))}' if m.get("scale_chg") is not None else "")

@@ -202,10 +202,20 @@ def render_md(rep):
             L.append(f"- 区间收益：近一周 {fmt(m.get('w1'))}｜近20日 {fmt(m.get('d20'))}｜"
                      f"近60日 {fmt(m.get('d60'))}｜今年以来 {fmt(m.get('ytd'))}｜"
                      f"近1年 {fmt(m.get('y1'))}｜近3年 {fmt(m.get('y3'))}｜成立以来 {fmt(m.get('since_inception'))}")
-            L.append(f"- 位置：距历史最高 {fmt(m.get('from_high'))}（最高累计净值 {m.get('hist_high')}）｜"
-                     f"近3年分位 {m.get('pctl_3y')}%｜近1年分位 {m.get('pctl_1y')}%")
-            L.append(f"- 回撤：成立以来最大回撤 {fmt(m.get('mdd'))}｜近3年最大回撤 {fmt(m.get('mdd_3y'))}｜"
-                     f"相对60日均线 {fmt(m.get('ma60_dev'))}")
+            position_bits = []
+            if m.get("pctl_3y") is not None:
+                position_bits.append(f"近3年分位 {m['pctl_3y']}%")
+            if m.get("pctl_1y") is not None:
+                position_bits.append(f"近1年分位 {m['pctl_1y']}%")
+            if not position_bits and m.get("pctl_inception") is not None:
+                position_bits.append(f"成立以来分位 {m['pctl_inception']}%（历史始于 {m.get('history_start')}）")
+            L.append(f"- 位置：距历史最高 {fmt(m.get('from_high'))}（最高累计净值 {m.get('hist_high')}）"
+                     + ("｜" + "｜".join(position_bits) if position_bits else ""))
+            drawdown_bits = [f"成立以来最大回撤 {fmt(m.get('mdd'))}"]
+            if m.get("mdd_3y") is not None:
+                drawdown_bits.append(f"近3年最大回撤 {fmt(m.get('mdd_3y'))}")
+            drawdown_bits.append(f"相对60日均线 {fmt(m.get('ma60_dev'))}")
+            L.append("- 回撤：" + "｜".join(drawdown_bits))
             L.append(f"- 位置温度：{v['score']} / 100（{v['bucket']}）｜趋势：{v['trend']}｜"
                      f"机械提示：{v['hint']}")
             if m.get("scale") is not None:
@@ -215,7 +225,7 @@ def render_md(rep):
             if m.get("asset_alloc"):
                 L.append(f"- 资产配置（{m.get('asset_alloc_date')}）：{m['asset_alloc']}")
             if m.get("manager"):
-                L.append(f"- 现任经理：{m.get('manager')}（任职 {m.get('manager_tenure')}"
+                L.append(f"- 现任经理：{m.get('manager')}（源站显示的基金经理累计任职年限 {m.get('manager_tenure')}"
                          + (f"，任职回报 {m.get('manager_return')}（截至 {m.get('manager_return_date')}）"
                             if m.get("manager_return") else "") + "）")
             if m.get("evaluation"):

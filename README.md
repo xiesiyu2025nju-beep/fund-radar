@@ -1,151 +1,132 @@
-# 基金雷达 · Fund Radar
+# Fund Radar（基金雷达）
 
-> 把「我这几只基金现在在哪、今天大概怎么走、几只是不是在一起赌同一个东西」算清楚。
-> 一个纯数据、可复核、能直接发邮件的基金监测 Skill（WorkBuddy / Claude Skill 兼容格式）。
+把自己持有的基金放进一张清单，Fund Radar 会抓取公开净值和代理行情，整理成一份可以直接查看或发到邮箱的持仓简报。
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](requirements.txt)
+它适合做每日复盘：今天大致发生了什么、基金处在自己的什么历史位置、几只基金近期是否在承受相似风险。它不会预测收益，也不会替你下单。
 
----
+## 能看到什么
 
-## 它解决什么问题
+- 最新净值和披露日期
+- 近一周、20 日、60 日、今年以来、近 1 年和近 3 年收益（历史不足时显示为不可得）
+- 最大回撤、距历史高点、历史分位和位置温度
+- 代理标的盘中行情，以及带可信度和回测结果的机械估算
+- 基金实际净值相关性、代理风险因子相关性、类别敞口和集中度
+- 一封适合手机阅读的 HTML 邮件简报
 
-大多数"基金助手"给你的是复述：今日净值多少、近期涨了多少。
-真正做决策前想知道的其实是另外三件事：
+QDII、主动基金或代理相关性不足时，简报不会硬给精确估算。代理行情只是参考，不等于基金当日净值。
 
-| 问题 | 这个 skill 的回答方式 |
-|---|---|
-| **现在在哪？** | 近一周/20日/60日/今年以来/近1年/近3年收益、最大回撤、距历史高点、近1年与近3年净值分位、位置温度（0~100 五档） |
-| **今天大概怎么走？** | 用跟踪标的的盘中涨跌 + 近 60 日滚动一元回归，给出预测参考带、相关性、滚动回测与可信度；低可信度不展示精确数字 |
-| **几只是不是同一类风险？** | 代理标的日收益的风险因子相关性、集中度 HHI、类别敞口；不把相关性冒充持仓重合度 |
+## 用 WorkBuddy 安装（推荐）
 
-再加两条工程上的能力，让它能真正跑在生产里：
+把仓库链接发给 WorkBuddy：
 
-- **一键渲染邮件安全的 HTML 简报**（涨红跌绿、内联样式、窄屏自适应）；
-- **本地 SMTP 直发**，不依赖任何 MCP 邮件工具——定时/无人值守环境里也能把信送出去。
+`https://github.com/xiesiyu2025nju-beep/fund-radar`
 
-## 和 zhengxi-views 的关系
+当前仓库如果保持 Private，WorkBuddy 必须登录到有权限的 GitHub 账号，或在本机使用已授权的 Git 凭据，才能读取和安装。不要把 GitHub Personal Access Token 直接发在普通聊天里。若以后希望任何人都能通过链接安装，需要先确认仓库里没有个人持仓和邮箱配置，再把仓库改为 Public。
 
-本项目是把 [zhengxi-views](https://github.com/lyra81604/zhengxi-views) 的「数据抓取 + 净值解析」能力，
-与本地实践中长出来的**历史位置 / 盘中回归诊断 / 组合风险 / 简报与发信**几块拼在一起，做成一个独立的、
-面向持仓监测的 skill。
+可以直接复制下面这段话，再把基金和邮箱换成自己的：
 
-- **不复制**原仓库的语料与方法论文本（那些内容的版权归原作者），只把它作为**可选联动**：
-  装了 zhengxi-views 时，可以用它检索基金经理的公开观点、做「言行对照」并写进简报；
-  没装也完全可用，只是少一层观点解读。
-- 天天基金 `pingzhongdata` 的解析思路同样来自该仓库，这里做了单文件内聚与容错处理。
+```text
+请安装并配置这个 Skill：
+https://github.com/xiesiyu2025nju-beep/fund-radar
 
-## 快速开始
+我的基金是：
+- 国泰黄金ETF联接A
+- 永赢先锋半导体智选混合C
+- 南方纳斯达克100指数(QDII)A
+- 南方红利低波50ETF联接A
+- 泰康香港银行指数C
 
-```bash
-git clone <本仓库>
-cd fund-radar
-python --version                         # 需要 Python 3.9+
-pip install -r requirements.txt
+请先核对基金代码和代理标的，再写入本地 watchlist.local.json。
+发件邮箱和收件邮箱都是：你的邮箱地址
+请设置为每个工作日 14:45 生成简报并发送邮件。
 
-cp config/watchlist.example.json config/watchlist.local.json   # 改成自己的持仓
-python scripts/doctor.py                                       # 体检
-
-python scripts/report.py                    # 备齐数据（打印 Markdown 档案 + 写 cache/）
-python scripts/render_html.py               # 渲染 HTML 简报
+先不要直接开始长期运行。请依次完成环境体检、生成一次简报、发送一封测试邮件，
+把检查结果、定时任务位置和失败日志位置告诉我。
 ```
 
-Windows PowerShell 复制清单可使用：
+14:45 是一个比较实用的时间：A 股还没收盘，收到简报后还有时间核对信息。若你只想收盘后复盘，可以改成 15:10 以后。
+
+完整的配置步骤、邮箱授权码和后台运行注意事项见 [WorkBuddy 配置教程](references/workbuddy-setup.md)。
+
+## 邮箱授权码怎么处理
+
+SMTP 发送需要邮箱授权码（或 Gmail 应用专用密码），不是邮箱登录密码。
+
+推荐做法是让 WorkBuddy 只保存邮箱地址，把授权码放到本机环境变量 `FUND_RADAR_SMTP_AUTHCODE`。不要把授权码写进 GitHub、README、持仓清单或截图。只有在个人可信电脑上、并且能接受本机明文保存风险时，才使用 `--store-authcode`。
+
+## 自动运行前要确认
+
+- 电脑在定时点必须开机、联网且没有睡眠。
+- 如果使用 WorkBuddy 自带定时任务，WorkBuddy 要开机自启并在后台运行；退出应用后任务不会执行。
+- 先发送测试邮件，确认没有进垃圾箱，并检查脚本退出码是否为 `0`。
+- 工作日不等于交易日。节假日可能没有新净值，简报应保留数据日期，不要把旧数据当成当天数据。
+- 没填真实仓位权重时，组合集中度只能按等权估算。
+- QDII 净值通常滞后 T+1～T+2，盘中代理只反映隔夜海外市场和境内交易价格。
+
+## 手动安装
+
+需要 Python 3.9 或更高版本。
+
+```bash
+git clone https://github.com/xiesiyu2025nju-beep/fund-radar.git
+cd fund-radar
+pip install -r requirements.txt
+```
+
+复制并修改持仓清单：
 
 ```powershell
 Copy-Item config\watchlist.example.json config\watchlist.local.json
+python scripts\doctor.py
+python scripts\report.py
+python scripts\render_html.py
 ```
 
-想每天自动收到邮件：
+生成但不发邮件：
 
 ```bash
-python scripts/send_mail.py --save-config --user you@163.com --to you@163.com
-# 将授权码放入 FUND_RADAR_SMTP_AUTHCODE 环境变量，不进入命令历史或仓库
-python scripts/send_mail.py --test          # 先自检
-python scripts/run_daily.py --send          # 抓数 → 渲染 → 发送，一条命令
+python scripts\run_daily.py
 ```
 
-配合 cron（不依赖任何应用常驻）：
+生成并发送：
 
-```cron
-45 14 * * 1-5  cd /path/to/fund-radar && python scripts/run_daily.py --send
+```bash
+python scripts\run_daily.py --send
 ```
 
-## 目录结构
+`config/watchlist.local.json`、`.mail_config.json`、`.env` 和 `cache/` 都已被 Git 忽略，不会随正常提交上传。
 
-```
+## 目录
+
+```text
 fund-radar/
-├── SKILL.md                  # Skill 行为指令（WorkBuddy / Claude 读取）
-├── README.md
-├── skill.yml                 # Skill 清单
-├── requirements.txt
-├── config/
-│   ├── watchlist.example.json    # 自选清单示例（复制成 watchlist.local.json）
-│   └── narrative.example.json    # 简报「解读层」示例
-├── scripts/
-│   ├── doctor.py             # 体检：依赖 / 数据源 / 清单 / 邮件
-│   ├── report.py             # 主入口：备齐全部数据（Markdown + JSON）
-│   ├── funddata.py           # 净值与位置指标（天天基金公开接口）
-│   ├── quotes.py             # 实时行情与日 K（腾讯 → 新浪降级）
-│   ├── estimate.py           # 今日预估：滚动一元回归 + 区间 + 可信度
-│   ├── valuation.py          # 位置温度（历史位置，不是 PE）
-│   ├── portfolio.py          # 相关性矩阵 / 集中度 / 类别敞口
-│   ├── render_html.py        # 数据 + 解读 → 邮件安全 HTML
-│   ├── send_mail.py          # 本地 SMTP 直发
-│   └── run_daily.py          # 一键：抓数 → 渲染 → （可选）发送
-├── references/
-│   ├── methodology.md        # 指标口径与模型数学
-│   ├── briefing.md           # 简报写作规范与模板
-│   └── troubleshooting.md    # 排障手册
-├── examples/                 # 固定虚构 fixture 与可复现 HTML 示例
-├── tests/test_core.py        # 可执行核心计算测试
-├── .github/workflows/tests.yml # Python 3.9/3.12 持续集成
-└── evals/evals.json          # 行为评测样例
+├── SKILL.md                  # Agent 使用说明
+├── config/                   # 持仓与解读配置示例
+├── scripts/                  # 抓数、计算、渲染、发信和每日任务
+├── references/               # 指标口径、写作规范、WorkBuddy 教程和排障
+├── examples/                 # 可复现示例
+├── tests/                    # 核心计算测试
+└── CHANGELOG.md              # 每次修改记录
 ```
 
-本地验证：
+## 数据和口径
 
-```bash
-python -m unittest discover -s tests -v
-```
+净值、规模、资产配置和基金经理信息来自天天基金公开页面；盘中行情和日 K 来自腾讯行情，失败时降级到新浪行情。详细计算方法见 [methodology.md](references/methodology.md)。
 
-## 数据口径
+有三点需要一直保留在简报里：
 
-| 数据 | 来源 | 说明 |
-|---|---|---|
-| 净值 / 累计净值 / 规模 / 资产配置 / 经理 | 天天基金 `fund.eastmoney.com/pingzhongdata/{code}.js` | 官方披露值；A 股基金当晚更新 |
-| 盘中实时 / 日 K | 腾讯 `qt.gtimg.cn`、`web.ifzq.gtimg.cn`，失败降级新浪 | 指**跟踪标的**（ETF/LOF/指数），不是基金本身 |
-| 相关性 | 代理标的日收益，近 90 日 | 用于识别同源风险 |
+1. 代理标的涨跌不等于基金净值涨跌。
+2. 位置温度描述的是历史位置，不是 PE/PB 估值，也不是买卖信号。
+3. 相关性描述近期共同波动，不等于底层持仓重合。
 
-三条必须记住的口径：
+## 与 zhengxi-views 的关系
 
-1. **代理涨跌 ≠ 净值涨跌**：联接基金留有现金、有申赎与费率影响，实际净值会偏离。
-2. **预估是机械拟合**：参考带来自历史回归残差，并附最多20次逐点向前回测；它不是收益保证，低可信度和 QDII 不展示精确数字。
-3. **位置温度不是估值**：它是"在历史区间中的位置"，位置低不等于便宜。
-
-详见 [`references/methodology.md`](references/methodology.md)。
-
-## 设计取舍
-
-- **只依赖 `requests`**：不引入 pandas/numpy。上百个数据点的一元回归用纯 Python 足够，且装得上比算得快更重要。
-- **数据与解读分离**：`report.py` 出 JSON（事实），`narrative.json` 写判断，`render_html.py` 拼装。
-  数字永远不会被手抄一遍，AI 也没机会"顺手改一个数"。
-- **失败降级而非崩溃**：每个数据源失败都返回 `None` 并进 `gaps` 清单，简报照常出，缺口明确写出来。
-- **发信不依赖 MCP**：无人值守环境里 MCP 工具常被裁剪，本地 SMTP 是唯一可靠的兜底。
-
-## 局限（先说清楚）
-
-- **不覆盖 QDII 的净值时滞**：只能提示"滞后 T+1~T+2"，预估对 QDII 基本不可用。
-- **不抓持仓穿透**：组合层面的行业集中度只能按你填的 `asset_class` 粗分，不做底层股票穿透。
-- **不提供 PE/PB 估值**：场外基金无统一口径，指数 PE 依赖付费或不稳定数据源，故只描述历史位置。
-- **主动基金只能近似**：代理标的与主动基金的偏离就是 alpha，模型会低估这部分不确定性。
-- **不是投资建议**：所有输出都是公开数据的机械整理。
+本项目沿用了 [zhengxi-views](https://github.com/lyra81604/zhengxi-views) 的公开数据抓取思路，并在本地实践中补充了历史位置、盘中回归诊断、组合风险、HTML 简报和 SMTP 发信。原项目的版权与许可声明已保留在 [LICENSE](LICENSE) 中。
 
 ## 免责声明
 
-本项目仅用于研究与学习辅助，**不构成投资建议**，不预测未来涨跌，不承诺收益。
-基金有风险，投资须谨慎。数据来自公开渠道，可能存在延迟、缺失或错误，请以基金公司官方披露为准。
+本项目只做公开数据整理和机械计算，不构成投资建议。公开数据可能延迟、缺失或出错，请以基金公司正式披露为准。
 
 ## License
 
-[MIT](LICENSE)。第三方语料与数据的权利归各自权利人所有（见上文「和 zhengxi-views 的关系」）。
+[MIT](LICENSE)

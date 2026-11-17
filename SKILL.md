@@ -6,7 +6,7 @@ description: >-
   组合风险、日报或定时邮件时使用。它不提供估值结论、收益预测或确定性买卖建议；
   代理相关性低或 QDII 时不展示精确预估。可选联动 zhengxi-views 做观点溯源。
 metadata:
-  version: 1.1.0
+  version: 1.1.1
   license: MIT
   data_sources: 天天基金（净值/规模/持仓结构）、腾讯行情、新浪行情（均公开数据）
   disclaimer: 研究与学习辅助，不构成投资建议
@@ -23,6 +23,7 @@ metadata:
 
 所有计算指标都由脚本产出。**你的工作是解释证据和不确定性，不是心算或补数字。**
 详细口径按需读取 `references/methodology.md`；写简报时读取 `references/briefing.md`；
+用户要用 WorkBuddy 安装、配置邮箱或定时任务时读取 `references/workbuddy-setup.md`；
 运行失败时读取 `references/troubleshooting.md`。
 
 ---
@@ -58,7 +59,7 @@ python scripts/doctor.py                             # 3. 体检：数据源/清
 
 **① 取数**：跑 `report.py`，得到 `cache/portfolio_YYYY-MM-DD.md`（给人/AI 读的事实底稿）与 `.json`（给渲染器读）。
 档案里逐只包含：代理实时、今日预估（含区间与可信度）、最新净值与日期、六段区间收益、回撤、距高点、
-历史分位、位置温度与趋势、规模与环比、资产配置、经理与任职回报、业绩评价、影响因素、口径提示；
+历史分位、位置温度与趋势、规模与环比、资产配置、经理信息与源站任期表现、业绩评价、影响因素、口径提示；
 末尾还有「组合层面」与「数据缺口」。
 
 **② 解读**：按下面的《简报写作规范》写一份 `cache/narrative_YYYY-MM-DD.json`。

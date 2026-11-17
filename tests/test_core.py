@@ -29,6 +29,17 @@ class FundRadarCoreTests(unittest.TestCase):
         ]
         self.assertEqual(funddata.ret_calendar(series, 7), 10.0)
 
+    def test_calendar_return_requires_full_horizon(self):
+        series = [
+            (ts("2026-01-05"), 100.0),
+            (ts("2026-06-01"), 120.0),
+        ]
+        self.assertIsNone(funddata.ret_calendar(series, 365))
+
+    def test_row_return_requires_full_window(self):
+        series = [(ts(f"2026-01-{i:02d}"), 100.0 + i) for i in range(1, 11)]
+        self.assertIsNone(funddata.ret_rows(series, 20))
+
     def test_ytd_includes_first_trading_day(self):
         series = [
             (ts("2025-12-31"), 100.0),

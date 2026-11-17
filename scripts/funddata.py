@@ -117,11 +117,11 @@ def ret_calendar(series, days):
         return None
     last_ts, last_v = series[-1]
     target = last_ts - days * 86400 * 1000
+    if series[0][0] > target:
+        return None
     # 标准区间收益使用目标日当日或之前最近一个披露值，避免周末/节假日
     # 取目标日之后的净值导致区间被无意缩短。
     base = next((v for ts, v in reversed(series) if ts <= target), None)
-    if not base:
-        base = series[0][1]
     if not base:
         return None
     return round((last_v / base - 1) * 100, 2)
@@ -130,9 +130,7 @@ def ret_calendar(series, days):
 def ret_rows(series, n):
     """按披露日逐行回溯 n 行的区间收益 %（近20日/近60日用这个）。"""
     if len(series) < n + 1:
-        if len(series) < 2:
-            return None
-        n = len(series) - 1
+        return None
     base = series[-1 - n][1]
     if not base:
         return None
@@ -226,6 +224,9 @@ def analyze(code, fresh=False):
     except (TypeError, ValueError):
         out["nav_age_days"] = None
     out["since_inception"] = round((cur / ac[0][1] - 1) * 100, 2) if ac[0][1] else None
+    out["history_start"] = common.fmt_ts(ac[0][0])
+    out["history_days"] = round((ac[-1][0] - ac[0][0]) / 86400000)
+    out["pctl_inception"] = percentile(ac, cur)
     hist_max = max(v for _, v in ac)
     out["hist_high"] = round(hist_max, 4)
     out["from_high"] = round((cur / hist_max - 1) * 100, 2) if hist_max else None
@@ -240,13 +241,15 @@ def analyze(code, fresh=False):
     out["mdd_3y"] = None
     last_ts = ac[-1][0]
     win3y = [(t, v) for t, v in ac if t >= last_ts - 365 * 3 * 86400 * 1000]
-    if len(win3y) > 30:
+    has_3y_history = ac[0][0] <= last_ts - 365 * 3 * 86400 * 1000
+    if has_3y_history and len(win3y) > 30:
         out["mdd_3y"] = max_drawdown(win3y)
         out["pctl_3y"] = percentile(win3y, cur)
     else:
-        out["pctl_3y"] = percentile(ac, cur)
+        out["pctl_3y"] = None
     win1y = [(t, v) for t, v in ac if t >= last_ts - 365 * 86400 * 1000]
-    out["pctl_1y"] = percentile(win1y or ac, cur)
+    has_1y_history = ac[0][0] <= last_ts - 365 * 86400 * 1000
+    out["pctl_1y"] = percentile(win1y, cur) if has_1y_history else None
     out["ma60_dev"] = ma_deviation(ac, 60)
     out["ma20_dev"] = ma_deviation(ac, 20)
     out["hist_days"] = len(ac)
