@@ -40,6 +40,9 @@ def build(watchlist, only=None, fresh=False, with_market=True):
         est = None
         if not m.get("error") and m.get("_series") and q and k:
             est = estimate_mod.estimate(m["_series"], k, q["pct"])
+            if est and h.get("qdii"):
+                est["reliability"] = "低"
+                est["reliability_reason"] = "QDII 净值与境内代理存在时区及披露错位"
 
         series = m.pop("_series", None)
         val = valuation.temperature(m) if not m.get("error") else {
@@ -53,6 +56,9 @@ def build(watchlist, only=None, fresh=False, with_market=True):
             "valuation": val,
         }
         rows.append(row)
+
+        if series:
+            row["_fund_ret"] = funddata.daily_returns(series)
 
         # 相关性要用代理标的日收益，顺手留一份
         if k:
@@ -69,38 +75,54 @@ def build(watchlist, only=None, fresh=False, with_market=True):
         "rows": rows,
         "portfolio": _portfolio_block(rows, watchlist),
         "gaps": _gaps(rows, market),
+        "sources": {
+            "fund_nav": "天天基金 pingzhongdata 公共页面数据",
+            "realtime_quote": "腾讯行情；失败时降级新浪行情",
+            "calculation": "本地确定性计算，详见 references/methodology.md",
+        },
     }
 
 
 def _portfolio_block(rows, watchlist):
-    labels, ret_maps, have_w = [], {}, True
+    labels, ret_maps, fund_ret_maps, have_w = [], {}, {}, True
     for r in rows:
         h = r["holding"]
         label = h.get("short") or h.get("name") or h.get("code")
         labels.append(label)
         if r.get("_proxy_ret"):
             ret_maps[label] = r["_proxy_ret"]
+        if r.get("_fund_ret"):
+            recent = sorted(r["_fund_ret"].items())[-90:]
+            fund_ret_maps[label] = dict(recent)
         if not h.get("weight"):
             have_w = False
     matrix = portfolio.corr_matrix(ret_maps, labels) if len(labels) > 1 else []
-    weights = {r["holding"].get("short") or r["holding"].get("name"): r["holding"].get("weight")
-               for r in rows} if have_w else None
-    conc = portfolio.concentration(weights) if have_w else None
+    nav_matrix = portfolio.corr_matrix(fund_ret_maps, labels) if len(labels) > 1 else []
+    if have_w:
+        weights = {r["holding"].get("short") or r["holding"].get("name"): r["holding"].get("weight")
+                   for r in rows}
+        weight_note = ""
+    else:
+        weights = {r["holding"].get("short") or r["holding"].get("name"): 1.0
+                   for r in rows}
+        weight_note = "清单未配置完整 weight，集中度与类别敞口均按等权估算"
+    conc = portfolio.concentration(weights)
     exposure = portfolio.class_exposure(
         [{"asset_class": r["holding"].get("asset_class"),
-          "weight": r["holding"].get("weight") or (1.0 / max(len(rows), 1))} for r in rows])
+          "weight": r["holding"].get("weight") if have_w else 1.0} for r in rows])
     high = portfolio.high_pairs(matrix, 0.8)
     warnings = []
     for a, b, c, _n in high:
-        warnings.append(f"{a} 与 {b} 近 90 日相关性 {c}，属同一风险源，同时加仓会放大集中度")
+        warnings.append(f"{a} 与 {b} 的代理近 90 日相关性 {c}，存在较强共同波动；这不等于持仓重合")
     if conc and conc["label"] == "高度集中":
         warnings.append(f"组合 HHI {conc['hhi']}，单只权重过于集中，注意单只波动对整体的影响")
     return {
         "matrix": [{"a": a, "b": b, "corr": c, "n": n} for a, b, c, n in matrix],
+        "nav_matrix": [{"a": a, "b": b, "corr": c, "n": n} for a, b, c, n in nav_matrix],
         "concentration": conc,
         "class_exposure": exposure,
         "warnings": warnings,
-        "weight_note": "" if have_w else "清单未配置 weight，集中度按等权估算",
+        "weight_note": weight_note,
     }
 
 
@@ -116,6 +138,9 @@ def _gaps(rows, market):
             gaps.append(f"{h.get('name')}({h.get('code')}) 今日预估不可用（样本不足或代理无 K 线）")
         if e and e.get("reliability") == "低":
             gaps.append(f"{h.get('name')}({h.get('code')}) 预估可信度低（相关性 {e.get('corr')}），勿给确定数字")
+        age = m.get("nav_age_days")
+        if age is not None and age > 5:
+            gaps.append(f"{h.get('name')}({h.get('code')}) 最新净值距今 {age} 天，数据可能陈旧")
     for it in market:
         if it.get("pct") is None:
             gaps.append(f"市场指标 {it['label']} 抓取失败")
@@ -153,9 +178,19 @@ def render_md(rep):
         else:
             L.append(f"- 代理实时：抓取失败（代理 {h.get('proxy_name')}({h.get('proxy')})）→ 需搜索兜底")
         if e:
-            L.append(f"- 今日预估：{fmt(e['est_pct'])}（区间 {fmt(e['low'])} ~ {fmt(e['high'])}，"
-                     f"可信度{e['reliability']}）｜beta {e['beta']}、相关性 {e['corr']}、"
-                     f"R² {e['r2']}、样本 {e['n']} 日、残差波动 ±{e['resid_std']}pp")
+            if e.get("reliability") == "低":
+                L.append(f"- 今日预估：不展示确定数字（可信度低）｜beta {e['beta']}、"
+                         f"相关性 {e['corr']}、R² {e['r2']}、样本 {e['n']} 日、"
+                         f"原因：{e.get('reliability_reason') or '代理相关性不足'}")
+            else:
+                L.append(f"- 今日预估：{fmt(e['est_pct'])}（约80%预测参考带 {fmt(e['low'])} ~ {fmt(e['high'])}，"
+                         f"可信度{e['reliability']}）｜beta {e['beta']}、相关性 {e['corr']}、"
+                         f"R² {e['r2']}、样本 {e['n']} 日、残差波动 ±{e['resid_std']}pp")
+            bt = e.get("backtest")
+            if bt:
+                L.append(f"  - 滚动回测：{bt['n']} 次｜MAE {bt['mae']}pp｜"
+                         f"方向命中 {bt['direction_accuracy'] * 100:.1f}%｜"
+                         f"参考带覆盖 {bt['band_coverage'] * 100:.1f}%")
             if e.get("lag") not in (0, None):
                 L.append(f"  - 提示：最强相关出现在错位 {e['lag']} 个交易日（相关性 {e['lag_corr']}），预估需打折")
         else:
@@ -196,10 +231,17 @@ def render_md(rep):
     p = rep.get("portfolio") or {}
     if p.get("matrix"):
         L.append("## 组合层面")
+        L.append("### 代理风险因子相关性（不等于持仓重合）")
         for it in p["matrix"]:
             c = it["corr"]
             L.append(f"- {it['a']} × {it['b']}：相关性 {c if c is not None else '样本不足'}"
                      f"（{it['n']} 个共同日）")
+        if p.get("nav_matrix"):
+            L.append("### 基金实际净值相关性")
+            for it in p["nav_matrix"]:
+                c = it["corr"]
+                L.append(f"- {it['a']} × {it['b']}：相关性 {c if c is not None else '样本不足'}"
+                         f"（{it['n']} 个共同净值日）")
         if p.get("concentration"):
             c = p["concentration"]
             L.append(f"- 集中度：HHI {c['hhi']}（{c['label']}）"
@@ -235,6 +277,13 @@ def main():
     if not wl:
         print("未找到自选清单：请把 config/watchlist.example.json 复制为 "
               "config/watchlist.local.json 后填写。")
+        return 2
+    errors, warnings = common.validate_watchlist(wl)
+    for msg in warnings:
+        print(f"[WARN] {msg}")
+    if errors:
+        for msg in errors:
+            print(f"[FAIL] {msg}")
         return 2
     if args.list:
         print(f"清单来源：{wl.get('_path')}")

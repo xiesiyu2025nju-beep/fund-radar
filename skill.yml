@@ -1,15 +1,15 @@
 name: fund-radar
-display_name: 基金雷达 · 位置估值与今日预估
-version: 1.0.0
+display_name: 基金雷达 · 历史位置与组合风险
+version: 1.1.0
 author: fund-radar contributors
 license: MIT
 language: zh-CN
 
 description: >-
   基金/持仓监测 skill：用天天基金公开净值 + 腾讯/新浪公开行情，算清区间收益、回撤、历史分位、
-  位置温度、规模变化、今日涨跌预估（滚动一元回归，带可信度）、组合相关性与集中度，
-  并能一键渲染邮件安全 HTML 简报、用本地 SMTP 直发。可选联动 zhengxi-views 做观点对照。
-  所有指标机械可复现，不预测涨跌、不构成投资建议。
+  历史位置、规模变化、盘中回归诊断（带可信度）、风险因子相关性与集中度，
+  并能渲染邮件安全 HTML 简报、用本地 SMTP 发送。可选联动 zhengxi-views 做观点对照。
+  低可信度和 QDII 不展示精确预估；不提供估值结论或确定性买卖建议。
 
 instructions_file: SKILL.md
 readme: README.md
@@ -41,7 +41,7 @@ keywords:
   - 估值
   - 位置分位
   - 今日预估
-  - 加仓减仓
+  - 组合风险
   - 相关性
   - 集中度
   - 邮件简报

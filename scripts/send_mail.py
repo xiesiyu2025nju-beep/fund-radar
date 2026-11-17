@@ -7,8 +7,12 @@ MCP 邮件工具在里面根本不可见；但本地 Python + SMTP 一定可用�
 
 只依赖标准库（smtplib / email），不需要装任何包。
 
-首次配置（授权码只落本地文件，权限 600）：
-  python send_mail.py --save-config --user you@163.com --authcode <SMTP授权码> --to you@163.com
+首次配置（默认不保存授权码）：
+  python send_mail.py --save-config --user you@163.com --to you@163.com
+  将授权码放入 FUND_RADAR_SMTP_AUTHCODE 环境变量。
+
+只有明确接受明文存储风险时才使用：
+  python send_mail.py --save-config --user you@163.com --to you@163.com --store-authcode
 
   · 163/126 邮箱：网页版 → 设置 → POP3/SMTP/IMAP → 开启 SMTP 服务 → 生成「授权码」
     （是授权码，不是登录密码）
@@ -30,6 +34,7 @@ import json
 import ssl
 import smtplib
 import argparse
+import getpass
 from email.header import Header
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate
@@ -88,7 +93,7 @@ def load_config():
     return cfg
 
 
-def save_config(user=None, authcode=None, to=None, host=None, port=None):
+def save_config(user=None, authcode=None, to=None, host=None, port=None, store_authcode=False):
     cfg = {}
     if os.path.exists(CONFIG_PATH):
         try:
@@ -96,9 +101,13 @@ def save_config(user=None, authcode=None, to=None, host=None, port=None):
                 cfg = json.load(f) or {}
         except Exception:  # noqa: BLE001
             cfg = {}
-    for k, v in (("user", user), ("authcode", authcode), ("to", to), ("host", host), ("port", port)):
+    for k, v in (("user", user), ("to", to), ("host", host), ("port", port)):
         if v:
             cfg[k] = v
+    if store_authcode and authcode:
+        cfg["authcode"] = authcode
+    elif not store_authcode:
+        cfg.pop("authcode", None)
     if not cfg.get("host"):
         cfg["host"], cfg["port"] = guess_host(cfg.get("user"))
     cfg.setdefault("port", 465)
@@ -112,7 +121,10 @@ def save_config(user=None, authcode=None, to=None, host=None, port=None):
         pass
     log(f"[OK] 配置已写入 {CONFIG_PATH}")
     log(f"     发件人 {cfg.get('user')} → 收件人 {cfg.get('to')}　SMTP {cfg.get('host')}:{cfg.get('port')}")
-    log("     注意：该文件含授权码，请勿提交到 git（.gitignore 已默认排除）。")
+    if store_authcode:
+        log("     警告：授权码以明文保存在本机；Windows 上 chmod 不能提供完整 ACL 保护。")
+    else:
+        log("     授权码未落盘；发送时请设置 FUND_RADAR_SMTP_AUTHCODE 环境变量。")
     return 0
 
 
@@ -122,7 +134,7 @@ def send(html, subject, cfg, to=None):
     to = (to or cfg.get("to") or user).strip()
     if not user or not authcode:
         log("[FAIL] 未配置发件邮箱或授权码。先执行：")
-        log("       python send_mail.py --save-config --user 你的邮箱 --authcode 授权码 --to 收件邮箱")
+        log("       先用 --save-config 保存邮箱，再设置 FUND_RADAR_SMTP_AUTHCODE 环境变量")
         return 2
     if not to:
         log("[FAIL] 没有收件人，请用 --to 指定，或在配置里写 to。")
@@ -166,6 +178,8 @@ def main():
     ap.add_argument("--save-config", action="store_true")
     ap.add_argument("--user", help="发件邮箱")
     ap.add_argument("--authcode", help="SMTP 授权码（不是登录密码）")
+    ap.add_argument("--store-authcode", action="store_true",
+                    help="明确允许将授权码明文保存到本地配置（不推荐）")
     ap.add_argument("--to", help="收件邮箱")
     ap.add_argument("--host", help="SMTP 服务器，默认按邮箱域名推断")
     ap.add_argument("--port", type=int, help="SMTP 端口，默认 465(SSL)")
@@ -175,10 +189,16 @@ def main():
     args = ap.parse_args()
 
     if args.save_config:
-        if not args.user or not args.authcode:
-            log("[FAIL] --save-config 需要 --user 与 --authcode")
+        if not args.user:
+            log("[FAIL] --save-config 需要 --user")
             return 2
-        return save_config(args.user, args.authcode, args.to, args.host, args.port)
+        authcode = args.authcode
+        if args.store_authcode and not authcode:
+            authcode = getpass.getpass("SMTP 授权码（将明文保存到本机）：")
+        if args.authcode and not args.store_authcode:
+            log("[WARN] 未加 --store-authcode，授权码不会写入配置；请改用环境变量。")
+        return save_config(args.user, authcode, args.to, args.host, args.port,
+                           store_authcode=args.store_authcode)
 
     cfg = load_config()
 

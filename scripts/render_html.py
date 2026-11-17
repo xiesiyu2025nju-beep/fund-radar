@@ -107,9 +107,14 @@ def render_table(rep):
     for idx, r in enumerate(rep["rows"]):
         hh, m, q, e, v = r["holding"], r["metrics"], r["quote"], r["estimate"], r["valuation"]
         bg = "#fafafa" if idx % 2 else "#ffffff"
-        est_cell = (f'<td style="padding:6px 4px;text-align:right;{color(e["est_pct"])}">'
-                    f'{pct(e["est_pct"])}<br><span style="color:{GREY};font-size:10px;">'
-                    f'{esc(e["reliability"])}</span></td>') if e else td_text("—", "right")
+        if e and e.get("reliability") == "低":
+            est_cell = td_text(f'<span style="color:{GREY};">不展示<br>低可信</span>', "right")
+        elif e:
+            est_cell = (f'<td style="padding:6px 4px;text-align:right;{color(e["est_pct"])}">'
+                        f'{pct(e["est_pct"])}<br><span style="color:{GREY};font-size:10px;">'
+                        f'{esc(e["reliability"])}</span></td>')
+        else:
+            est_cell = td_text("—", "right")
         nav_cell = (f'<td style="padding:6px 4px;text-align:right;">{m.get("nav", "—")}'
                     f'<br><span style="color:{GREY};font-size:10px;">{m.get("nav_date", "")}</span></td>')
         bfg, bbg = BADGE.get(v.get("bucket") or "未知", BADGE["未知"])
@@ -153,11 +158,22 @@ def render_fund_cards(rep, nar):
         if q:
             parts.append(f'代理 {esc(hh.get("proxy_name"))}：<span style="{color(q["pct"])}">'
                          f'{pct(q["pct"])}</span>　')
-        if e:
+        if e and e.get("reliability") != "低":
             parts.append(f'今日预估：<span style="{color(e["est_pct"])}">{pct(e["est_pct"])}</span>'
-                         f'（{pct(e["low"])} ~ {pct(e["high"])}，可信度{esc(e["reliability"])}）')
+                         f'（约80%预测参考带 {pct(e["low"])} ~ {pct(e["high"])}，'
+                         f'可信度{esc(e["reliability"])}）')
             parts.append(f'<br><span style="color:{GREY};font-size:11px;">模型：beta {e["beta"]}、'
                          f'相关性 {e["corr"]}、样本 {e["n"]} 日、残差 ±{e["resid_std"]}pp</span>')
+        elif e:
+            parts.append(f'今日预估：<span style="color:{GREY};">不展示确定数字（可信度低）</span>'
+                         f'<br><span style="color:{GREY};font-size:11px;">模型诊断：beta {e["beta"]}、'
+                         f'相关性 {e["corr"]}、样本 {e["n"]} 日；'
+                         f'{esc(e.get("reliability_reason") or "代理相关性不足")}</span>')
+        if e and e.get("backtest"):
+            bt = e["backtest"]
+            parts.append(f'<br><span style="color:{GREY};font-size:11px;">滚动回测：{bt["n"]} 次、'
+                         f'MAE {bt["mae"]}pp、方向命中 {bt["direction_accuracy"] * 100:.1f}%、'
+                         f'参考带覆盖 {bt["band_coverage"] * 100:.1f}%</span>')
         parts.append("<br>")
         if not m.get("error"):
             parts.append(f'净值 {m.get("nav")}（{m.get("nav_date")}）　'
@@ -186,11 +202,12 @@ def render_fund_cards(rep, nar):
         if v.get("hint"):
             txt += (f'<div style="margin-top:8px;font-size:12px;color:{GREY};line-height:1.7;">'
                     f'机械提示：{esc(v["hint"])}</div>')
-        if n.get("stance"):
-            sfg, sbg = STANCE.get(n["stance"], STANCE["中性"])
+        stance = n.get("stance") if n.get("stance") in STANCE else None
+        if stance and not (e and e.get("reliability") == "低"):
+            sfg, sbg = STANCE[stance]
             txt += (f'<div style="margin-top:8px;font-size:13px;line-height:1.7;">'
                     f'<span style="background:{sfg};color:{sbg};font-weight:700;padding:1px 8px;'
-                    f'border-radius:3px;">{esc(n["stance"])}</span>'
+                    f'border-radius:3px;">{esc(stance)}</span>'
                     f'　{esc(n.get("stance_reason") or "")}</div>')
         parts.append(txt)
         parts.append("</div>")
@@ -200,19 +217,34 @@ def render_fund_cards(rep, nar):
 
 def render_portfolio(rep, nar):
     p = rep.get("portfolio") or {}
-    if not p.get("matrix"):
+    if not p.get("matrix") and not p.get("nav_matrix"):
         return ""
-    rows = []
-    for it in p["matrix"]:
-        c = it["corr"]
-        tag = ""
-        if c is not None and abs(c) >= 0.8:
-            tag = f' <span style="color:{UP};font-size:11px;">同源风险</span>'
-        rows.append(f'<tr style="border-bottom:1px solid #eee;">'
-                    f'<td style="padding:5px 4px;">{esc(it["a"])} × {esc(it["b"])}</td>'
-                    f'<td style="padding:5px 4px;text-align:right;">{c if c is not None else "样本不足"}'
-                    f'{tag}</td>'
-                    f'<td style="padding:5px 4px;text-align:right;color:{GREY};font-size:10px;">{it["n"]}</td></tr>')
+
+    def corr_table(items, title, note):
+        if not items:
+            return ""
+        rows = []
+        for it in items:
+            c = it["corr"]
+            tag = ""
+            if c is not None and abs(c) >= 0.8:
+                tag = f' <span style="color:{UP};font-size:11px;">高共同波动</span>'
+            rows.append(f'<tr style="border-bottom:1px solid #eee;">'
+                        f'<td style="padding:5px 4px;">{esc(it["a"])} × {esc(it["b"])}</td>'
+                        f'<td style="padding:5px 4px;text-align:right;">{c if c is not None else "样本不足"}'
+                        f'{tag}</td>'
+                        f'<td style="padding:5px 4px;text-align:right;color:{GREY};font-size:10px;">{it["n"]}</td></tr>')
+        return (f'<div style="font-size:12px;font-weight:700;color:{NAVY};margin:8px 0 4px;">{esc(title)}</div>'
+                f'<table style="width:100%;border-collapse:collapse;font-size:11px;">'
+                f'<tr style="background:#f2f3f5;color:#333;">'
+                f'<th style="padding:5px 4px;text-align:left;">配对</th>'
+                f'<th style="padding:5px 4px;text-align:right;">近90日相关性</th>'
+                f'<th style="padding:5px 4px;text-align:right;">样本日</th></tr>'
+                f'{"".join(rows)}</table>'
+                f'<div style="font-size:10px;color:{GREY};margin-top:3px;">{esc(note)}</div>')
+
+    tables = corr_table(p.get("matrix"), "代理风险因子相关性", "反映代理资产共同波动，不等于持仓重合。")
+    tables += corr_table(p.get("nav_matrix"), "基金实际净值相关性", "基于共同净值披露日，仍不等于底层持仓重合。")
     extra = ""
     if p.get("concentration"):
         c = p["concentration"]
@@ -229,12 +261,7 @@ def render_portfolio(rep, nar):
     note = (nar or {}).get("portfolio_note")
     if note:
         extra += (f'<div style="font-size:13px;line-height:1.75;margin-top:8px;">{esc(note)}</div>')
-    return (f'<table style="width:100%;border-collapse:collapse;font-size:11px;">'
-            f'<tr style="background:#f2f3f5;color:#333;">'
-            f'<th style="padding:5px 4px;text-align:left;">配对</th>'
-            f'<th style="padding:5px 4px;text-align:right;">近90日相关性</th>'
-            f'<th style="padding:5px 4px;text-align:right;">样本日</th></tr>'
-            f'{"".join(rows)}</table>{extra}')
+    return tables + extra
 
 
 def render_market(rep):
@@ -272,7 +299,7 @@ def render_html(rep, nar=None, title=None):
     body.append(render_fund_cards(rep, nar))
     pf = render_portfolio(rep, nar)
     if pf:
-        body.append(sec_head("③", "组合层面：是不是在赌同一个东西"))
+        body.append(sec_head("③", "组合层面：风险因子是否同向"))
         body.append(pf)
     if rep.get("gaps"):
         body.append(sec_head("④", "数据缺口"))

@@ -10,7 +10,7 @@
 解读层（narrative）可选：如果存在 cache/narrative_YYYY-MM-DD.json（或 config/narrative.json），
 会被自动读入；没有就只出数据版简报，不会报错。
 
-退出码：0 成功（发信时代表邮件已发出）/ 2 配置或输入问题 / 3 发信失败
+退出码：0 成功（发信时代表邮件已发出）/ 2 配置或输入问题 / 3 发信失败 / 4 数据质量不足
 """
 import os
 import sys
@@ -22,6 +22,17 @@ import render_html
 import send_mail
 
 
+def critical_data_gaps(rep):
+    """返回会让默认邮件失去核心价值的数据质量问题。"""
+    rows = rep.get("rows") or []
+    problems = []
+    if not rows or all(r.get("metrics", {}).get("error") for r in rows):
+        problems.append("全部净值数据不可用")
+    if not rows or all(not r.get("quote") for r in rows):
+        problems.append("全部实时代理行情不可用")
+    return problems
+
+
 def main():
     ap = argparse.ArgumentParser(description="基金雷达 · 每日一键流程")
     ap.add_argument("--codes", nargs="*", help="只跑指定代码")
@@ -31,12 +42,21 @@ def main():
     ap.add_argument("--subject", help="邮件主题，默认「基金雷达 · YYYY-MM-DD」")
     ap.add_argument("--config", help="指定自选清单")
     ap.add_argument("--no-market", action="store_true", help="跳过市场温度计（更快）")
+    ap.add_argument("--allow-degraded-send", action="store_true",
+                    help="即使核心数据源全部失败也允许发送（默认阻止）")
     args = ap.parse_args()
 
     wl = common.load_watchlist(args.config)
     if not wl:
         print("[FAIL] 没找到自选清单：把 config/watchlist.example.json 复制成 "
               "config/watchlist.local.json 再改。")
+        return 2
+    errors, warnings = common.validate_watchlist(wl)
+    for msg in warnings:
+        print(f"[WARN] {msg}")
+    if errors:
+        for msg in errors:
+            print(f"[FAIL] {msg}")
         return 2
 
     print("=== 1/3 抓数据 ===")
@@ -50,6 +70,12 @@ def main():
     print(f"[OK] 数据 JSON：{jp}")
     if rep.get("gaps"):
         print("[缺口] " + "；".join(rep["gaps"]))
+
+    critical = critical_data_gaps(rep)
+    if args.send and critical and not args.allow_degraded_send:
+        print(f"[FAIL] {'；'.join(critical)}，已阻止发送空壳简报。"
+              "如确认仍要发送，请显式加 --allow-degraded-send。")
+        return 4
 
     print("=== 2/3 渲染简报 ===")
     nar = (common.load_json(os.path.join(common.CACHE_DIR, f"narrative_{stamp}.json"))

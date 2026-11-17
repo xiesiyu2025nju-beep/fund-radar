@@ -1,0 +1,32 @@
+{
+  "generated_at": "固定演示数据，不代表真实行情",
+  "date": "示例日期",
+  "title": "基金雷达简报（演示）",
+  "session_label": "离线 fixture",
+  "market": [],
+  "rows": [
+    {
+      "holding": {"code": "DEMO01", "name": "宽基指数基金（演示）", "short": "宽基演示", "proxy_name": "宽基代理"},
+      "metrics": {"nav": 1.2345, "nav_date": "示例日期-1", "w1": 0.8, "d20": 2.1, "d60": 5.2, "ytd": 6.0, "from_high": -4.5, "pctl_3y": 68.0, "mdd_3y": -12.0, "ma60_dev": 2.0, "scale": 50.0, "scale_date": "示例季度"},
+      "quote": {"pct": 0.6},
+      "estimate": {"est_pct": 0.5, "low": 0.2, "high": 0.8, "beta": 0.9, "corr": 0.95, "n": 60, "resid_std": 0.2, "reliability": "高", "backtest": {"n": 20, "mae": 0.18, "direction_accuracy": 0.75, "band_coverage": 0.8}},
+      "valuation": {"score": 66.0, "bucket": "偏高", "trend": "上行", "hint": "偏高但趋势未破，重点关注趋势转弱和集中度变化"}
+    },
+    {
+      "holding": {"code": "DEMO02", "name": "主动基金（演示）", "short": "主动演示", "proxy_name": "行业代理"},
+      "metrics": {"nav": 0.9876, "nav_date": "示例日期-1", "w1": -0.5, "d20": -3.0, "d60": -7.0, "ytd": -2.0, "from_high": -20.0, "pctl_3y": 30.0, "mdd_3y": -25.0, "ma60_dev": -4.0, "scale": 20.0, "scale_date": "示例季度"},
+      "quote": {"pct": -1.0},
+      "estimate": {"est_pct": -0.4, "low": -2.0, "high": 1.2, "beta": 0.3, "corr": 0.4, "n": 60, "resid_std": 1.0, "reliability": "低", "reliability_reason": "代理相关性不足", "backtest": {"n": 20, "mae": 0.95, "direction_accuracy": 0.45, "band_coverage": 0.6}},
+      "valuation": {"score": 32.0, "bucket": "偏低", "trend": "下行", "hint": "偏低但仍在走弱，历史位置与趋势信号相互矛盾"}
+    }
+  ],
+  "portfolio": {
+    "matrix": [{"a": "宽基演示", "b": "主动演示", "corr": 0.35, "n": 90}],
+    "nav_matrix": [{"a": "宽基演示", "b": "主动演示", "corr": 0.42, "n": 90}],
+    "concentration": {"hhi": 5000, "label": "高度集中", "weights": {"宽基演示": 50.0, "主动演示": 50.0}},
+    "class_exposure": {"A股宽基": 50.0, "主动权益": 50.0},
+    "warnings": [],
+    "weight_note": "演示数据按等权估算"
+  },
+  "gaps": ["主动演示预估可信度低，不展示确定数字"]
+}

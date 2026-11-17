@@ -76,8 +76,12 @@
 
 **超时/连接被拒**：公司网络常封 465 出站；换网络或用 587 试试。
 
-**配置在哪里**：`<skill>/.mail_config.json`（权限 600），已被 `.gitignore` 排除。
-也可用环境变量临时覆盖：`FUND_RADAR_SMTP_USER` / `FUND_RADAR_SMTP_AUTHCODE` / `FUND_RADAR_SMTP_TO` / `FUND_RADAR_SMTP_HOST` / `FUND_RADAR_SMTP_PORT`。
+**推荐配置**：`<skill>/.mail_config.json` 只保存邮箱、主机和收件人；授权码通过
+`FUND_RADAR_SMTP_AUTHCODE` 环境变量提供。Windows 上 `chmod 600` 不能等价替代文件 ACL，
+因此不要默认把授权码写入配置。只有明确接受明文存储风险时才使用 `--store-authcode`。
+
+可用环境变量：`FUND_RADAR_SMTP_USER` / `FUND_RADAR_SMTP_AUTHCODE` /
+`FUND_RADAR_SMTP_TO` / `FUND_RADAR_SMTP_HOST` / `FUND_RADAR_SMTP_PORT`。
 
 ## 四、定时任务（最常见的"为什么没收到"）
 

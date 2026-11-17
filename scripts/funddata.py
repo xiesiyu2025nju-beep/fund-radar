@@ -117,11 +117,9 @@ def ret_calendar(series, days):
         return None
     last_ts, last_v = series[-1]
     target = last_ts - days * 86400 * 1000
-    base = None
-    for ts, v in series:
-        if ts >= target:
-            base = v
-            break
+    # 标准区间收益使用目标日当日或之前最近一个披露值，避免周末/节假日
+    # 取目标日之后的净值导致区间被无意缩短。
+    base = next((v for ts, v in reversed(series) if ts <= target), None)
     if not base:
         base = series[0][1]
     if not base:
@@ -159,11 +157,10 @@ def year_return(series, year=None):
         return None
     year = year or datetime.date.today().year
     jan1 = datetime.datetime(year, 1, 1).timestamp() * 1000
-    base = None
-    for ts, v in series:
-        if ts >= jan1:
-            base = v
-            break
+    # YTD 应从上一年最后一个有效净值起算，才能包含当年第一个交易日涨跌。
+    base = next((v for ts, v in reversed(series) if ts < jan1), None)
+    if base is None:
+        base = next((v for ts, v in series if ts >= jan1), None)
     if not base:
         return None
     return round((series[-1][1] / base - 1) * 100, 2)
@@ -213,6 +210,7 @@ def analyze(code, fresh=False):
         "name": pz.get("name") or code,
         "rate": pz.get("费率"),
         "min_buy": pz.get("起购"),
+        "source": f"https://fund.eastmoney.com/pingzhongdata/{code}.js",
     }
     if not ac:
         out["error"] = "累计净值走势为空"
@@ -222,6 +220,11 @@ def analyze(code, fresh=False):
     out["nav"] = round(nav[-1][1], 4) if nav else None
     out["nav_date"] = common.fmt_ts(nav[-1][0]) if nav else common.fmt_ts(ac[-1][0])
     out["ac_date"] = common.fmt_ts(ac[-1][0])
+    try:
+        latest_date = datetime.datetime.strptime(out["nav_date"], "%Y-%m-%d").date()
+        out["nav_age_days"] = (datetime.date.today() - latest_date).days
+    except (TypeError, ValueError):
+        out["nav_age_days"] = None
     out["since_inception"] = round((cur / ac[0][1] - 1) * 100, 2) if ac[0][1] else None
     hist_max = max(v for _, v in ac)
     out["hist_high"] = round(hist_max, 4)

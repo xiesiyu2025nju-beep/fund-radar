@@ -16,8 +16,8 @@
 | 问题 | 这个 skill 的回答方式 |
 |---|---|
 | **现在在哪？** | 近一周/20日/60日/今年以来/近1年/近3年收益、最大回撤、距历史高点、近1年与近3年净值分位、位置温度（0~100 五档） |
-| **今天大概怎么走？** | 用跟踪标的的**盘中实时**涨跌 + 近 60 日滚动一元回归，给出预估涨跌、80% 区间、beta、相关性、残差与**可信度** |
-| **几只是不是一回事？** | 代理标的日收益的相关性矩阵、集中度 HHI、类别敞口，直接告诉你"这两只其实是同一个风险" |
+| **今天大概怎么走？** | 用跟踪标的的盘中涨跌 + 近 60 日滚动一元回归，给出预测参考带、相关性、滚动回测与可信度；低可信度不展示精确数字 |
+| **几只是不是同一类风险？** | 代理标的日收益的风险因子相关性、集中度 HHI、类别敞口；不把相关性冒充持仓重合度 |
 
 再加两条工程上的能力，让它能真正跑在生产里：
 
@@ -27,7 +27,7 @@
 ## 和 zhengxi-views 的关系
 
 本项目是把 [zhengxi-views](https://github.com/lyra81604/zhengxi-views) 的「数据抓取 + 净值解析」能力，
-与本地实践中长出来的**估值位置 / 今日预估 / 组合相关性 / 简报与发信**几块拼在一起，做成一个独立的、
+与本地实践中长出来的**历史位置 / 盘中回归诊断 / 组合风险 / 简报与发信**几块拼在一起，做成一个独立的、
 面向持仓监测的 skill。
 
 - **不复制**原仓库的语料与方法论文本（那些内容的版权归原作者），只把它作为**可选联动**：
@@ -40,6 +40,7 @@
 ```bash
 git clone <本仓库>
 cd fund-radar
+python --version                         # 需要 Python 3.9+
 pip install -r requirements.txt
 
 cp config/watchlist.example.json config/watchlist.local.json   # 改成自己的持仓
@@ -49,10 +50,17 @@ python scripts/report.py                    # 备齐数据（打印 Markdown 档
 python scripts/render_html.py               # 渲染 HTML 简报
 ```
 
+Windows PowerShell 复制清单可使用：
+
+```powershell
+Copy-Item config\watchlist.example.json config\watchlist.local.json
+```
+
 想每天自动收到邮件：
 
 ```bash
-python scripts/send_mail.py --save-config --user you@163.com --authcode <SMTP授权码> --to you@163.com
+python scripts/send_mail.py --save-config --user you@163.com --to you@163.com
+# 将授权码放入 FUND_RADAR_SMTP_AUTHCODE 环境变量，不进入命令历史或仓库
 python scripts/send_mail.py --test          # 先自检
 python scripts/run_daily.py --send          # 抓数 → 渲染 → 发送，一条命令
 ```
@@ -89,7 +97,16 @@ fund-radar/
 │   ├── methodology.md        # 指标口径与模型数学
 │   ├── briefing.md           # 简报写作规范与模板
 │   └── troubleshooting.md    # 排障手册
+├── examples/                 # 固定虚构 fixture 与可复现 HTML 示例
+├── tests/test_core.py        # 可执行核心计算测试
+├── .github/workflows/tests.yml # Python 3.9/3.12 持续集成
 └── evals/evals.json          # 行为评测样例
+```
+
+本地验证：
+
+```bash
+python -m unittest discover -s tests -v
 ```
 
 ## 数据口径
@@ -103,7 +120,7 @@ fund-radar/
 三条必须记住的口径：
 
 1. **代理涨跌 ≠ 净值涨跌**：联接基金留有现金、有申赎与费率影响，实际净值会偏离。
-2. **预估是机械拟合**：含残差，只作方向参考，不预测未来。
+2. **预估是机械拟合**：参考带来自历史回归残差，并附最多20次逐点向前回测；它不是收益保证，低可信度和 QDII 不展示精确数字。
 3. **位置温度不是估值**：它是"在历史区间中的位置"，位置低不等于便宜。
 
 详见 [`references/methodology.md`](references/methodology.md)。
@@ -120,7 +137,7 @@ fund-radar/
 
 - **不覆盖 QDII 的净值时滞**：只能提示"滞后 T+1~T+2"，预估对 QDII 基本不可用。
 - **不抓持仓穿透**：组合层面的行业集中度只能按你填的 `asset_class` 粗分，不做底层股票穿透。
-- **不提供 PE/PB 估值**：场外基金无统一口径，指数 PE 依赖付费或不稳定数据源，故只做位置温度。
+- **不提供 PE/PB 估值**：场外基金无统一口径，指数 PE 依赖付费或不稳定数据源，故只描述历史位置。
 - **主动基金只能近似**：代理标的与主动基金的偏离就是 alpha，模型会低估这部分不确定性。
 - **不是投资建议**：所有输出都是公开数据的机械整理。
 

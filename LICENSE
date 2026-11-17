@@ -1,6 +1,8 @@
 MIT License
 
 Copyright (c) 2026 fund-radar contributors
+Portions adapted from zhengxi-views:
+Copyright (c) 2026 iiamyyy66 (github: lyra81604, https://github.com/lyra81604/zhengxi-views)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -22,6 +24,7 @@ SOFTWARE.
 
 ---
 
-说明：本项目的净值解析思路参考了 zhengxi-views（MIT）的实现；
+说明：本项目的 `scripts/funddata.py` 净值解析实现部分改编自 zhengxi-views（MIT）；
+上述原作者版权声明与本 MIT 许可文本一并保留。
 语料、方法论文本等第三方内容的权利归各自权利人所有，本项目不复制这些内容，
 仅在文档中说明可选的联动方式。

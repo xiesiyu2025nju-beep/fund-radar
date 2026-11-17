@@ -31,6 +31,7 @@ except ImportError:  # pragma: no cover
     requests = None
 
 _SESSION = None
+_LAST_HTTP_ERROR = None
 
 
 def session():
@@ -40,16 +41,13 @@ def session():
     if _SESSION is None:
         _SESSION = requests.Session()
         _SESSION.headers.update({"User-Agent": UA})
-        try:
-            requests.packages.urllib3.disable_warnings()
-            _SESSION.verify = False
-        except Exception:  # noqa: BLE001
-            pass
     return _SESSION
 
 
 def http_get(url, referer=None, tries=3, timeout=15, encoding=None):
     """GET，失败重试；返回 Response 或 None。"""
+    global _LAST_HTTP_ERROR
+    _LAST_HTTP_ERROR = None
     headers = {"Referer": referer} if referer else {}
     for i in range(tries):
         try:
@@ -58,11 +56,17 @@ def http_get(url, referer=None, tries=3, timeout=15, encoding=None):
                 r.encoding = encoding
             if r.status_code == 200:
                 return r
-        except Exception:  # noqa: BLE001
-            pass
+            _LAST_HTTP_ERROR = f"HTTP {r.status_code}: {url}"
+        except Exception as e:  # noqa: BLE001
+            _LAST_HTTP_ERROR = f"{type(e).__name__}: {e}"
         if i < tries - 1:
             time.sleep(1.2 * (i + 1))
     return None
+
+
+def last_http_error():
+    """返回最近一次 HTTP 失败原因，供体检和排障输出。"""
+    return _LAST_HTTP_ERROR
 
 
 def http_text(url, **kw):
@@ -152,3 +156,50 @@ def load_watchlist(path=None):
                 data["_path"] = p
             return data
     return None
+
+
+def validate_watchlist(data):
+    """校验自选清单结构，返回 (errors, warnings)。不修改原对象。"""
+    errors, warnings = [], []
+    if not isinstance(data, dict):
+        return ["清单根节点必须是 JSON 对象"], warnings
+    holdings = data.get("holdings")
+    if not isinstance(holdings, list) or not holdings:
+        return ["holdings 必须是非空数组"], warnings
+
+    seen = set()
+    weighted = 0
+    weight_values = []
+    for i, h in enumerate(holdings, start=1):
+        if not isinstance(h, dict):
+            errors.append(f"第 {i} 项必须是对象")
+            continue
+        code = str(h.get("code") or "").strip()
+        if not re.fullmatch(r"\d{6}", code):
+            errors.append(f"第 {i} 项基金代码必须是 6 位数字：{code or '空'}")
+        elif code in seen:
+            errors.append(f"基金代码重复：{code}")
+        seen.add(code)
+        proxy = str(h.get("proxy") or "").strip()
+        if not proxy:
+            warnings.append(f"{code or f'第 {i} 项'} 未配置 proxy，无法生成实时预估")
+        elif not re.fullmatch(r"(?:(?:sh|sz)\d{6}|hk[A-Za-z0-9]+)", proxy):
+            warnings.append(f"{code} 的 proxy 格式非常见腾讯代码：{proxy}，请运行 doctor.py 验证")
+        if h.get("weight") is not None:
+            weighted += 1
+            try:
+                w = float(h["weight"])
+                if not 0 < w <= 1:
+                    errors.append(f"{code} 的 weight 必须在 (0, 1]：{h['weight']}")
+                else:
+                    weight_values.append(w)
+            except (TypeError, ValueError):
+                errors.append(f"{code} 的 weight 不是数字：{h.get('weight')}")
+
+    if 0 < weighted < len(holdings):
+        errors.append("weight 必须全部填写或全部不填，不能混用实际权重与等权假设")
+    if weighted == len(holdings) and len(weight_values) == len(holdings):
+        total = sum(weight_values)
+        if abs(total - 1.0) > 0.02:
+            warnings.append(f"weight 合计为 {total:.3f}，计算时会自动归一化；建议配置合计为 1")
+    return errors, warnings
