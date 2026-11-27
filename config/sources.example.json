@@ -1,0 +1,32 @@
+{
+  "_readme": [
+    "这是资讯来源白名单，不是抓取清单。S0 为原始披露，S1 为专业财经媒体，S2 只作线索。",
+    "复制为 config/sources.local.json 可追加基金公司官网；local 文件不会提交 Git。",
+    "腾讯行情只用于行情，不是新闻源；微信公众号不是读取任意账号历史文章的稳定公开 API。"
+  ],
+  "source_groups": [
+    {
+      "tier": "S0",
+      "kind": "regulator_exchange",
+      "label": "监管机构与交易所",
+      "domains": ["csrc.gov.cn", "amac.org.cn", "sse.com.cn", "szse.cn", "hkexnews.hk", "hkex.com.hk", "hkma.gov.hk", "cninfo.com.cn", "pbc.gov.cn", "stats.gov.cn", "gov.cn", "federalreserve.gov", "sec.gov", "chinamoney.com.cn", "chinabond.com.cn"]
+    },
+    {"tier": "S0", "kind": "index_research", "label": "指数与行业原始来源", "domains": ["csindex.com.cn", "cniindex.com", "gold.org", "nasdaq.com", "spglobal.com", "msci.com"]},
+    {"tier": "S0", "kind": "corporate_ir", "label": "上市公司投资者关系", "domains": ["investor.nvidia.com"]},
+    {"tier": "S1", "kind": "licensed_media", "label": "财联社", "domains": ["cls.cn"]},
+    {"tier": "S1", "kind": "licensed_media", "label": "第一财经", "domains": ["yicai.com"]},
+    {"tier": "S1", "kind": "licensed_media", "label": "新华社·中国金融信息网", "domains": ["cnfin.com"]}
+  ],
+  "fund_manager_domains": {
+    "易方达基金管理有限公司": ["efunds.com.cn"],
+    "南方基金管理股份有限公司": ["nffund.com"],
+    "泰康基金管理有限公司": ["tkfunds.com.cn"],
+    "永赢基金管理有限公司": ["maxwealthfund.com"],
+    "国泰基金管理有限公司": ["gtfund.com"]
+  },
+  "rules": {
+    "candidate_is_evidence": false,
+    "tier1_requires_corroboration_for_action": true,
+    "social_media_discovery_only": true
+  }
+}

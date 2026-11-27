@@ -6,7 +6,7 @@ description: >-
   组合风险、日报或定时邮件时使用。它不提供估值结论、收益预测或确定性买卖建议；
   代理相关性低或 QDII 时不展示精确预估。可选联动 zhengxi-views 做观点溯源。
 metadata:
-  version: 1.1.1
+  version: 1.4.0
   license: MIT
   data_sources: 天天基金（净值/规模/持仓结构）、腾讯行情、新浪行情（均公开数据）
   disclaimer: 研究与学习辅助，不构成投资建议
@@ -23,20 +23,30 @@ metadata:
 
 所有计算指标都由脚本产出。**你的工作是解释证据和不确定性，不是心算或补数字。**
 详细口径按需读取 `references/methodology.md`；写简报时读取 `references/briefing.md`；
+需要短期/长期资讯或持仓提示时读取 `references/news-research.md`；
+需要增强市场叙事、产业链推演和观察清单时读取 `references/analysis-depth.md`；
+需要把研究判断转成条件式持仓决策时读取 `references/decision-guidance.md`；
 用户要用 WorkBuddy 安装、配置邮箱或定时任务时读取 `references/workbuddy-setup.md`；
 运行失败时读取 `references/troubleshooting.md`。
 
 ---
 
-## 一、安装（三步）
+## 一、安装与首次使用
 
 ```bash
 pip install -r requirements.txt                      # 只需 requests
-cp config/watchlist.example.json config/watchlist.local.json   # 2. 填自己的持仓
-python scripts/doctor.py                             # 3. 体检：数据源/清单/邮件一次性确认
+python scripts/doctor.py                             # 体检数据源与运行环境
 ```
 
-`config/watchlist.local.json` 是个人持仓，已被 `.gitignore` 排除，**不会**进仓库。
+普通用户不需要手改 JSON。安装后只要在聊天里发送基金名称或代码；Agent 运行：
+
+```bash
+python scripts/configure_holdings.py "基金名称1" "基金名称2"
+```
+
+脚本会自动匹配基金代码、分类并保守选择可用代理，写入本机 `config/watchlist.local.json`。
+名称有歧义时只列候选让用户确认，不自动猜；无法可靠匹配代理时留空，仍生成净值、持仓和资讯分析，但跳过盘中预估。
+`watchlist.local.json` 已被 `.gitignore` 排除，**不会**进仓库。
 邮件是可选能力，不配也能生成简报（只是不发送）。
 
 ## 二、命令速查
@@ -44,11 +54,14 @@ python scripts/doctor.py                             # 3. 体检：数据源/清
 | 目的 | 命令 |
 |---|---|
 | 体检（先跑这个） | `python scripts/doctor.py` |
+| 用户只发基金名称时自动建清单 | `python scripts/configure_holdings.py "基金1" "基金2"` |
 | 看当前清单 | `python scripts/report.py --list` |
 | 备齐全部数据 | `python scripts/report.py` |
 | 只跑某几只 | `python scripts/report.py 000218 016452` |
 | 忽略缓存强制重抓 | `python scripts/report.py --fresh` |
-| 渲染 HTML 简报 | `python scripts/render_html.py --narrative cache/narrative_YYYY-MM-DD.json` |
+| 渲染 HTML 简报 | `python scripts/render_html.py --narrative cache/narrative_YYYY-MM-DD.json --evidence cache/evidence_YYYY-MM-DD.json` |
+| 生成资讯检索计划 | `python scripts/news_context.py --data cache/portfolio_YYYY-MM-DD.json` |
+| 发现白名单候选 | `python scripts/news_context.py --data cache/portfolio_YYYY-MM-DD.json --discover` |
 | 一键：抓数→渲染→发信 | `python scripts/run_daily.py --send` |
 | 配邮件通道 | `python scripts/send_mail.py --save-config --user 你@163.com --to 你@163.com` |
 | 测邮件通道 | `python scripts/send_mail.py --test` |
@@ -57,18 +70,23 @@ python scripts/doctor.py                             # 3. 体检：数据源/清
 
 ## 三、标准工作流
 
+**⓪ 初始化清单**：如果用户在聊天里直接给基金名称，先运行 `configure_holdings.py`。用户无需填写配置；只有名称无法唯一匹配时才请用户从候选中确认。
+
 **① 取数**：跑 `report.py`，得到 `cache/portfolio_YYYY-MM-DD.md`（给人/AI 读的事实底稿）与 `.json`（给渲染器读）。
 档案里逐只包含：代理实时、今日预估（含区间与可信度）、最新净值与日期、六段区间收益、回撤、距高点、
 历史分位、位置温度与趋势、规模与环比、资产配置、经理信息与源站任期表现、业绩评价、影响因素、口径提示；
 末尾还有「组合层面」与「数据缺口」。
 
-**② 解读**：按下面的《简报写作规范》写一份 `cache/narrative_YYYY-MM-DD.json`。
+**② 资讯证据**：运行 `news_context.py` 生成任意基金的检索计划。搜索结果只是候选；必须打开原文核实后，
+按 `references/news-research.md` 写入 `cache/evidence_YYYY-MM-DD.json`。没有合格资讯就明确写覆盖不足，不拿自媒体补齐。
+
+**③ 解读**：按下面的《简报写作规范》写一份 `cache/narrative_YYYY-MM-DD.json`。
 数字**不要**抄进 narrative——渲染时自动从数据里取，避免手抄错。narrative 只写判断。
 
-**③ 渲染**：`render_html.py --narrative …`，输出 `cache/brief_YYYY-MM-DD.html`（邮件安全，涨红跌绿，
+**④ 渲染**：`render_html.py --narrative … --evidence …`，输出 `cache/brief_YYYY-MM-DD.html`（邮件安全，涨红跌绿，
 窄屏自适应表格，内联样式）。
 
-**④ 发送**：`send_mail.py --subject "…" --html …`，或直接用 `run_daily.py --send`。
+**⑤ 发送**：`send_mail.py --subject "…" --html …`，或直接用 `run_daily.py --send`。
 **必须核对退出码**：`0` 发出 / `2` 配置缺失 / `3` 发送失败 / `4` 数据质量不足、已阻止发送。
 非 0 就把已生成的简报直接交付给用户并说明原因，
 `success=true` 只代表这一轮跑完了，不代表邮件发出去了。
@@ -112,18 +130,26 @@ python scripts/doctor.py                             # 3. 体检：数据源/清
 
 1. **一句话概览** —— 今日组合整体 + 最需要留意的一件事，2~3 句，别列流水账。
 2. **组合速览表** —— 自动生成，不手写。
-3. **逐只解读** —— 每只四块：位置与走势 / 短期（数日~数周）/ 长期（数季~数年）/ 倾向+依据。
-4. **组合层面** —— 相关性、集中度、"是不是在赌同一个东西"。
-5. **口径与免责** —— 自动生成。
+3. **逐只解读** —— 位置与走势 / 当日驱动 / 短期 / 长期 / 推演链 / 下一观察节点 / 倾向+依据。
+4. **观察清单** —— 把每只基金下一步需要验证的信号汇总，避免只写“继续观察”。
+5. **组合层面** —— 用一到两句话说明最重要的共同风险和最高正相关关系，不展示完整相关性列表。
+6. **口径与免责** —— 自动生成。
 
 写作硬规矩：
 
 - **只引用脚本里的数字**。脚本没有的，写"不可得"或"需核实"，绝不估算、绝不用记忆里的旧数字。
 - **代理口径必须点明**：代理标的的盘中涨跌 ≠ 基金净值涨跌（联接基金留现金、有申赎与费率）。
 - **净值日期要写**：盘中看到的最新净值通常是前一交易日。
-- **短期看变量、长期看逻辑**：短期写清当前主导变量（利率/汇率/风格/资金）及其方向；长期写结构性因素与该基金所处历史位置。
+- **短期看变量、长期看逻辑**：短期写清当前主导变量及方向；长期写结构性因素与历史位置。涉及现实事件时必须链接已核验原文。
+- **事实、推演、条件分开**：当日驱动只写已核验事实；逻辑链明确标为推演；下一观察节点写可验证条件，不能把三者揉成确定性预测。
+- **解释链至少走两层**：不能停在“有利好所以涨”。写清事件影响哪类供需/利率/资金变量，再说明为什么能或不能映射到该基金的实际底层资产。
+- **先拆基金再搜资讯**：指数基金看基准和成分，主动基金看季报持仓，QDII 看海外市场与汇率，债基看久期/信用，商品看底层现货或期货。
+- **来源分级**：监管/交易所/基金公司等原始披露为 S0；财联社、第一财经等专业媒体为 S1；认证社交账号只作线索。候选摘要不算证据。
 - **倾向只能三档**：`偏谨慎 / 中性 / 偏积极`，且必须附依据；低可信度和 QDII 不给倾向。
   不给具体仓位比例，不用"立即买入/清仓/满仓"，不承诺收益。
+- **持仓决策要形成闭环**：按 `references/decision-guidance.md` 写“现阶段动作、最多两条理由、改善条件、恶化条件、当前避免”。字段按证据灵活省略，不机械填满。
+- **持仓提示另设证据门槛**：内部动作分类只允许“继续观察/维持既定计划/暂缓新增/复核组合集中度/等待事件落地”；
+  S0 可直接支撑，S1 必须有第二条已核验证据印证。缺证据时渲染器不展示提示。
 - **组合层面只描述风险因子相关性**：高相关表示近期共同波动较强，不等于底层持仓重合。
 - 语气像人说话，不要写成研报黑话；不确定就说不确定。
 
@@ -141,9 +167,15 @@ python <zhengxi-views>/scripts/score_fund.py 025209
 **语料里没有的，必须在句首加粗声明"这不是他的原话，是按他的方法推演"** —— 不能把推演写成引语。
 没装 zhengxi-views 就跳过这一节，简报照常成立。
 
+迁移方法框架时只吸收其研究动作，不把某位基金经理的方法包装成普遍真理：行业/主题基金可按
+“全球需求或技术变化 → 供需瓶颈/价格 → 国内受益环节 → 盈利与现金流兑现 → 失效条件”展开。
+没有直接语料或当日证据时，必须标成“推演”，不得写成基金经理原话或已发生事实。
+
 ## 八、定时任务
 
-**WorkBuddy 自动化**：`automation_update` 建一条工作日 14:45 的重复任务，prompt 里写「跑本 skill 的 run_daily.py --send」。
+**WorkBuddy 自动化**：若需要资讯原文核验，建一条工作日 14:35 的重复任务，目标 14:45 左右送达。
+prompt 必须要求先运行 `report.py` 和 `news_context.py`，再用浏览器打开白名单原文、更新 evidence 与 narrative，
+最后运行 `run_daily.py --send`。后台没有浏览器或联网能力时，只发送数据版并明确“没有已核验证据”。
 
 ⚠️ 两个坑，务必知道：
 1. **本机调度器**：WorkBuddy 的自动化是本机定时器，**应用没在跑 = 任务静默不执行**。要长期无人值守，
@@ -157,6 +189,8 @@ python <zhengxi-views>/scripts/score_fund.py 025209
 # Linux/macOS：每工作日 14:45
 45 14 * * 1-5  cd /path/to/fund-radar && python scripts/run_daily.py --send
 ```
+
+纯系统任务只能运行脚本，不能自行阅读和核实新闻原文；它会保留证据不足状态，不会把搜索候选冒充资讯。
 
 ## 九、硬性约束
 

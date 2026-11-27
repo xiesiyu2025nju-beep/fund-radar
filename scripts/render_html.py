@@ -8,13 +8,28 @@
 narrative.json 结构（全部可选，缺哪块就跳过哪块）：
 {
   "overview": "一句话概览",
+  "timing_note": "本轮数据时点与适用场景",
+  "market_story": "今日市场主线与资产间风格切换",
+  "next_watch": "组合下一观察节点",
   "per_fund": {
     "000218": {
       "position": "位置与走势点评",
+      "drivers": "当日驱动因素与方向",
       "short_term": "短期(数日~数周)主导变量",
       "long_term":  "长期(数季~数年)底层逻辑",
+      "logic_chain": "从事件到基金影响的推演链",
+      "watch_next": "下一步看什么信号",
+      "decision": {
+        "now": "现阶段动作",
+        "reasons": ["最多两条决定性理由"],
+        "improve_if": "改善条件",
+        "worsen_if": "恶化条件",
+        "avoid": "当前避免"
+      },
       "stance": "偏谨慎/中性/偏积极",
-      "stance_reason": "给出倾向的依据"
+      "stance_reason": "给出倾向的依据",
+      "action": "五种条件式提示之一",
+      "action_evidence_ids": ["ev-已核验证据ID"]
     }
   },
   "portfolio_note": "组合层面点评",
@@ -98,6 +113,28 @@ def render_overview(rep, nar):
             f'border-left:3px solid {NAVY};padding:10px 14px;margin-bottom:6px;">{esc(ov)}</div>')
 
 
+def render_context_boxes(rep, nar):
+    """补充时点、市场主线与下一观察节点，不把它们挤进一句话概览。"""
+    nar = nar or {}
+    timing = nar.get("timing_note")
+    if not timing and "收盘后" in str(rep.get("session_label") or ""):
+        timing = "本轮使用当日收盘行情，只用于收盘后复盘与下一交易日准备，不回填为盘中可得信息。"
+    items = [
+        ("时点说明", timing, "#fff8e8", "#b78622"),
+        ("今日市场主线", nar.get("market_story"), "#f5f8fc", "#315a9a"),
+        ("下一观察节点", nar.get("next_watch"), "#f5f8fc", "#315a9a"),
+    ]
+    out = []
+    for label, value, bg, border in items:
+        if value:
+            out.append(
+                f'<div style="font-size:12px;line-height:1.75;color:#333;background:{bg};'
+                f'border-left:3px solid {border};padding:8px 12px;margin-top:7px;">'
+                f'<b>{label}：</b>{esc(value)}</div>'
+            )
+    return "".join(out)
+
+
 def render_table(rep):
     head = ["基金", "标的实时", "今日预估", "最新净值", "近一周", "近20日", "今年以来", "距最高", "位置温度"]
     h = "".join(
@@ -135,13 +172,80 @@ def render_table(rep):
             f'<tr style="background:{NAVY};color:#fff;">{h}</tr>{"".join(rows)}</table></div>')
 
 
-def render_fund_cards(rep, nar):
+def _verified_evidence(evidence, code):
+    return [it for it in (evidence or {}).get("items") or []
+            if it.get("status") == "verified" and it.get("display_eligible")
+            and (code in (it.get("fund_codes") or []) or "*" in (it.get("fund_codes") or []))]
+
+
+def _render_evidence(items):
+    if not items:
+        return (f'<div style="margin-top:8px;font-size:11px;color:{GREY};line-height:1.6;">'
+                f'资讯证据：未检索到已核验的可靠信息；不使用搜索摘要或低质量来源补齐。</div>')
+    rows = []
+    for it in items:
+        url = str(it.get("url") or "")
+        if not url.startswith(("https://", "http://")):
+            continue
+        rows.append(
+            f'<li style="margin:4px 0;"><a href="{html.escape(url, quote=True)}" '
+            f'style="color:#315a9a;text-decoration:none;">{esc(it.get("title") or url)}</a>'
+            f' <span style="color:{GREY};">[{esc(it.get("source_tier"))} · '
+            f'{esc(it.get("publisher"))} · {esc(it.get("published_at"))}]</span><br>'
+            f'{esc(it.get("claim"))}</li>')
+    if not rows:
+        return ""
+    return (f'<div style="margin-top:8px;font-size:11px;line-height:1.6;">'
+            f'<b style="color:{NAVY};">资讯证据：</b><ul style="margin:3px 0 0 18px;padding:0;">'
+            f'{"".join(rows)}</ul></div>')
+
+
+def _render_action(n, evidence_items):
+    allowed = {"继续观察", "维持既定计划", "暂缓新增", "复核组合集中度", "等待事件落地"}
+    action = n.get("action")
+    if action not in allowed:
+        return (f'<div style="margin-top:8px;font-size:11px;color:{GREY};">'
+                f'持仓提示（非投资指令）：本次未形成；缺少已核验证据或个体仓位、成本、期限与风险信息。</div>')
+    evidence_ids = set(n.get("action_evidence_ids") or [])
+    eligible = [it for it in evidence_items
+                if it.get("id") in evidence_ids and it.get("recommendation_eligible")]
+    if not eligible:
+        return (f'<div style="margin-top:8px;font-size:11px;color:{GREY};">'
+                f'持仓提示（非投资指令）未展示：缺少满足来源与交叉核验要求的证据。</div>')
+    decision = n.get("decision") if isinstance(n.get("decision"), dict) else {}
+    now = decision.get("now") or n.get("action_reason") or action
+    reasons = decision.get("reasons") or []
+    if isinstance(reasons, str):
+        reasons = [reasons]
+    reasons = [str(x) for x in reasons if x][:2]
+    detail = ""
+    if reasons:
+        detail += (f'<div style="margin-top:5px;"><b>为什么：</b>'
+                   + "；".join(esc(x) for x in reasons) + "。</div>")
+    improve_if = decision.get("improve_if")
+    worsen_if = decision.get("worsen_if") or n.get("invalidation")
+    avoid = decision.get("avoid")
+    if improve_if:
+        detail += f'<div style="margin-top:3px;"><b>改善条件：</b>{esc(improve_if)}</div>'
+    if worsen_if:
+        detail += f'<div style="margin-top:3px;"><b>恶化条件：</b>{esc(worsen_if)}</div>'
+    if avoid:
+        detail += f'<div style="margin-top:3px;"><b>当前避免：</b>{esc(avoid)}</div>'
+    return (f'<div style="margin-top:9px;padding:9px 11px;background:#fff8e8;'
+            f'border-left:3px solid #b78622;font-size:13px;line-height:1.7;">'
+            f'<b>现阶段动作：{esc(now)}</b>'
+            f'{detail}<div style="margin-top:4px;font-size:10px;color:{GREY};">'
+            f'依据：{len(eligible)} 条已核验证据，详见上方来源。</div></div>')
+
+
+def render_fund_cards(rep, nar, evidence=None):
     pf = (nar or {}).get("per_fund") or {}
     out = []
     for r in rep["rows"]:
         hh, m, q, e, v = r["holding"], r["metrics"], r["quote"], r["estimate"], r["valuation"]
         code = hh.get("code")
         n = pf.get(code) or {}
+        evidence_items = _verified_evidence(evidence, code)
         bfg, bbg = BADGE.get(v.get("bucket") or "未知", BADGE["未知"])
 
         parts = [f'<div style="border:1px solid #e8eaee;border-radius:6px;padding:12px 14px;margin-bottom:14px;">']
@@ -205,8 +309,13 @@ def render_fund_cards(rep, nar):
 
         # 解读
         blocks = [("位置与走势", n.get("position")),
-                  ("短期（数日~数周）", n.get("short_term")),
-                  ("长期（数季~数年）", n.get("long_term"))]
+                  ("当日驱动", n.get("drivers")),
+                  ("短期（数日~数周）", n.get("short_term") or
+                   "本次未生成短期解读；需核验最新事件、市场变量和下一观察节点。"),
+                  ("长期（数季~数年）", n.get("long_term") or
+                   "本次未生成长期解读；需结合正式定期报告、底层资产与结构性驱动。"),
+                  ("逻辑链（推演）", n.get("logic_chain")),
+                  ("下一步观察", n.get("watch_next"))]
         txt = "".join(f'<div style="margin-top:8px;font-size:13px;line-height:1.75;">'
                       f'<b style="color:{NAVY};">{k}：</b>{esc(val)}</div>'
                       for k, val in blocks if val)
@@ -214,16 +323,47 @@ def render_fund_cards(rep, nar):
             txt += (f'<div style="margin-top:8px;font-size:12px;color:{GREY};line-height:1.7;">'
                     f'机械提示：{esc(v["hint"])}</div>')
         stance = n.get("stance") if n.get("stance") in STANCE else None
-        if stance and not (e and e.get("reliability") == "低"):
+        if stance and not n.get("decision") and not (e and e.get("reliability") == "低"):
             sfg, sbg = STANCE[stance]
             txt += (f'<div style="margin-top:8px;font-size:13px;line-height:1.7;">'
                     f'<span style="background:{sfg};color:{sbg};font-weight:700;padding:1px 8px;'
                     f'border-radius:3px;">{esc(stance)}</span>'
                     f'　{esc(n.get("stance_reason") or "")}</div>')
+        if evidence is not None:
+            txt += _render_evidence(evidence_items)
+        txt += _render_action(n, evidence_items)
         parts.append(txt)
         parts.append("</div>")
         out.append("".join(parts))
     return "".join(out)
+
+
+def render_watchlist(rep, nar):
+    """把逐只卡片里的下一观察条件汇总，提升决策可读性但不重复买卖提示。"""
+    pf = (nar or {}).get("per_fund") or {}
+    rows = []
+    for r in rep.get("rows") or []:
+        hh = r.get("holding") or {}
+        n = pf.get(hh.get("code")) or {}
+        watch = n.get("watch_next")
+        if not watch:
+            continue
+        decision = n.get("decision") if isinstance(n.get("decision"), dict) else {}
+        stance = decision.get("now") or (n.get("stance") if n.get("stance") in STANCE else "未给倾向")
+        rows.append(
+            f'<tr style="border-bottom:1px solid #eee;">'
+            f'<td style="padding:6px 5px;white-space:nowrap;">{esc(hh.get("short") or hh.get("name"))}</td>'
+            f'<td style="padding:6px 5px;white-space:nowrap;">{esc(stance)}</td>'
+            f'<td style="padding:6px 5px;line-height:1.6;">{esc(watch)}</td></tr>'
+        )
+    if not rows:
+        return ""
+    return (f'<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;'
+            f'font-size:11px;min-width:560px;"><tr style="background:#f2f3f5;color:#333;">'
+            f'<th style="padding:6px 5px;text-align:left;">基金</th>'
+            f'<th style="padding:6px 5px;text-align:left;">当前判断</th>'
+            f'<th style="padding:6px 5px;text-align:left;">下一观察节点</th></tr>'
+            f'{"".join(rows)}</table></div>')
 
 
 def render_portfolio(rep, nar):
@@ -231,48 +371,33 @@ def render_portfolio(rep, nar):
     if not p.get("matrix") and not p.get("nav_matrix"):
         return ""
 
-    def corr_table(items, title, note):
-        if not items:
-            return ""
-        rows = []
-        for it in items:
-            c = it["corr"]
-            tag = ""
-            if c is not None and abs(c) >= 0.8:
-                tag = f' <span style="color:{UP};font-size:11px;">高共同波动</span>'
-            rows.append(f'<tr style="border-bottom:1px solid #eee;">'
-                        f'<td style="padding:5px 4px;">{esc(it["a"])} × {esc(it["b"])}</td>'
-                        f'<td style="padding:5px 4px;text-align:right;">{c if c is not None else "样本不足"}'
-                        f'{tag}</td>'
-                        f'<td style="padding:5px 4px;text-align:right;color:{GREY};font-size:10px;">{it["n"]}</td></tr>')
-        return (f'<div style="font-size:12px;font-weight:700;color:{NAVY};margin:8px 0 4px;">{esc(title)}</div>'
-                f'<table style="width:100%;border-collapse:collapse;font-size:11px;">'
-                f'<tr style="background:#f2f3f5;color:#333;">'
-                f'<th style="padding:5px 4px;text-align:left;">配对</th>'
-                f'<th style="padding:5px 4px;text-align:right;">近90日相关性</th>'
-                f'<th style="padding:5px 4px;text-align:right;">样本日</th></tr>'
-                f'{"".join(rows)}</table>'
-                f'<div style="font-size:10px;color:{GREY};margin-top:3px;">{esc(note)}</div>')
+    def strongest_positive(items):
+        valid = [it for it in (items or []) if it.get("corr") is not None and it.get("corr") > 0]
+        return max(valid, key=lambda it: it["corr"]) if valid else None
 
-    tables = corr_table(p.get("matrix"), "代理风险因子相关性", "反映代理资产共同波动，不等于持仓重合。")
-    tables += corr_table(p.get("nav_matrix"), "基金实际净值相关性", "基于共同净值披露日，仍不等于底层持仓重合。")
-    extra = ""
-    if p.get("concentration"):
-        c = p["concentration"]
-        extra += (f'<div style="font-size:12px;color:#333;margin-top:8px;">集中度 HHI '
-                  f'{c["hhi"]}（{esc(c["label"])}）｜'
-                  + "、".join(f'{esc(k)} {v}%' for k, v in c["weights"].items()) + "</div>")
-    elif p.get("weight_note"):
-        extra += f'<div style="font-size:11px;color:{GREY};margin-top:8px;">{esc(p["weight_note"])}</div>'
-    if p.get("class_exposure"):
-        extra += ('<div style="font-size:12px;color:#333;margin-top:4px;">类别敞口：'
-                  + "、".join(f'{esc(k)} {v}%' for k, v in p["class_exposure"].items()) + "</div>")
-    for w in p.get("warnings") or []:
-        extra += (f'<div style="font-size:12px;color:{UP};margin-top:4px;">⚠️ {esc(w)}</div>')
+    proxy_top = strongest_positive(p.get("matrix"))
+    nav_top = strongest_positive(p.get("nav_matrix"))
+    bits = []
+    if proxy_top:
+        bits.append(f'代理层为{proxy_top["a"]}与{proxy_top["b"]}（{proxy_top["corr"]}）')
+    if nav_top:
+        bits.append(f'实际净值层为{nav_top["a"]}与{nav_top["b"]}（{nav_top["corr"]}）')
+
     note = (nar or {}).get("portfolio_note")
+    out = []
     if note:
-        extra += (f'<div style="font-size:13px;line-height:1.75;margin-top:8px;">{esc(note)}</div>')
-    return tables + extra
+        out.append(f'<div style="font-size:13px;line-height:1.75;">{esc(note)}</div>')
+    if bits:
+        weight_note = p.get("weight_note") or "集中度按已配置权重计算"
+        weight_tail = f'；{esc(weight_note)}' if "等权" not in str(note or "") else ""
+        out.append(
+            f'<div style="font-size:12px;line-height:1.75;color:#555;margin-top:6px;">'
+            f'近90日正相关最高的组合：{"；".join(esc(x) for x in bits)}。'
+            f'相关性只表示近期共同波动，不等于底层持仓重合{weight_tail}。</div>'
+        )
+    for w in p.get("warnings") or []:
+        out.append(f'<div style="font-size:12px;color:{UP};margin-top:4px;">⚠️ {esc(w)}</div>')
+    return "".join(out)
 
 
 def render_market(rep):
@@ -292,7 +417,11 @@ def render_market(rep):
             f'<tr>{"".join(cells)}</tr></table>')
 
 
-def render_html(rep, nar=None, title=None):
+def render_html(rep, nar=None, title=None, evidence=None):
+    if evidence:
+        # 独立调用 render_html.py 时也执行同一套来源与字段校验，避免绕过证据闸门。
+        import news_context
+        news_context.validate_evidence(evidence)
     date = rep.get("date") or common.today_str()
     head = (f'<div style="background:{NAVY};color:#fff;padding:18px 20px;">'
             f'<div style="font-size:20px;font-weight:700;">📊 {esc(title or rep.get("title") or "基金雷达简报")}</div>'
@@ -301,22 +430,31 @@ def render_html(rep, nar=None, title=None):
 
     body = ['<div style="padding:16px 20px;">']
     body.append(render_overview(rep, nar))
+    body.append(render_context_boxes(rep, nar))
     body.append(sec_head("①", "组合速览"))
     body.append(render_table(rep))
     market = render_market(rep)
     if market:
         body.append(f'<div style="margin-top:14px;">{market}</div>')
     body.append(sec_head("②", "逐只解读"))
-    body.append(render_fund_cards(rep, nar))
+    body.append(render_fund_cards(rep, nar, evidence))
+    section_no = 3
+    watchlist = render_watchlist(rep, nar)
+    if watchlist:
+        body.append(sec_head(f"{section_no}.", "观察清单"))
+        body.append(watchlist)
+        section_no += 1
     pf = render_portfolio(rep, nar)
     if pf:
-        body.append(sec_head("③", "组合层面：风险因子是否同向"))
+        body.append(sec_head(f"{section_no}.", "组合层面：风险因子是否同向"))
         body.append(pf)
+        section_no += 1
     if rep.get("gaps"):
-        body.append(sec_head("④", "数据缺口"))
+        body.append(sec_head(f"{section_no}.", "数据缺口"))
         body.append('<ul style="font-size:12px;line-height:1.7;color:#555;margin:6px 0 0 18px;">'
                     + "".join(f"<li>{esc(g)}</li>" for g in rep["gaps"]) + "</ul>")
-    body.append(sec_head("⑤", "口径与免责"))
+        section_no += 1
+    body.append(sec_head(f"{section_no}.", "口径与免责"))
     disc = (nar or {}).get("disclaimer") or ""
     body.append(
         f'<div style="font-size:11px;line-height:1.8;color:#666;">'
@@ -344,6 +482,7 @@ def main():
     ap = argparse.ArgumentParser(description="基金雷达 · HTML 简报渲染")
     ap.add_argument("--data", help="report.py 产出的 JSON，默认取 cache 下最新一份")
     ap.add_argument("--narrative", help="解读 JSON（可选）")
+    ap.add_argument("--evidence", help="资讯证据 JSON（可选，只渲染 status=verified）")
     ap.add_argument("--out", help="输出 HTML 路径，默认 cache/brief_日期.html")
     ap.add_argument("--title", help="覆盖标题")
     args = ap.parse_args()
@@ -362,7 +501,8 @@ def main():
         print(f"[FAIL] 读不到数据：{data_path}")
         return 2
     nar = common.load_json(args.narrative) if args.narrative else None
-    html_txt = render_html(rep, nar, args.title)
+    evidence = common.load_json(args.evidence) if args.evidence else None
+    html_txt = render_html(rep, nar, args.title, evidence)
     out = args.out or os.path.join(common.CACHE_DIR, f"brief_{rep.get('date') or common.today_str()}.html")
     common.save_text(out, html_txt)
     print(f"[OK] 已生成 {out}")

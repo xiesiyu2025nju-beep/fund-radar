@@ -1,6 +1,6 @@
 {
   "_readme": [
-    "把本文件复制为 config/watchlist.local.json 后改成你自己的持仓（该文件已被 .gitignore 排除）。",
+    "普通用户无需编辑本文件；把基金名称发给 Agent，由 configure_holdings.py 生成 config/watchlist.local.json。",
     "code        场外基金代码（天天基金/支付宝里那个 6 位代码）",
     "proxy       跟踪标的的行情代码，腾讯格式：sh/sz + 代码，港股指数的写法是 hkHSI、hkHSTECH",
     "qdii        true 时简报会提示净值滞后 T+1~T+2",

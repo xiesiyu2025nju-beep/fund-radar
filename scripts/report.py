@@ -132,7 +132,9 @@ def _gaps(rows, market):
         h, m, q, e = r["holding"], r["metrics"], r["quote"], r["estimate"]
         if m.get("error"):
             gaps.append(f"{h.get('name')}({h.get('code')}) 净值：{m['error']}")
-        if not q:
+        if not h.get("proxy"):
+            gaps.append(f"{h.get('name')}({h.get('code')}) 未配置可靠代理，跳过盘中预估；净值、持仓与资讯分析仍可用")
+        elif not q:
             gaps.append(f"{h.get('name')}({h.get('code')}) 代理 {h.get('proxy')} 实时行情抓取失败，需联网搜索兜底")
         if q and not e:
             gaps.append(f"{h.get('name')}({h.get('code')}) 今日预估不可用（样本不足或代理无 K 线）")

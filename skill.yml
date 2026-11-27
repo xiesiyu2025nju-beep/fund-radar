@@ -1,6 +1,6 @@
 name: fund-radar
 display_name: 基金雷达 · 历史位置与组合风险
-version: 1.1.1
+version: 1.4.0
 author: fund-radar contributors
 license: MIT
 language: zh-CN
@@ -9,6 +9,7 @@ description: >-
   基金/持仓监测 skill：用天天基金公开净值 + 腾讯/新浪公开行情，算清区间收益、回撤、历史分位、
   历史位置、规模变化、盘中回归诊断（带可信度）、风险因子相关性与集中度，
   并能渲染邮件安全 HTML 简报、用本地 SMTP 发送。可选联动 zhengxi-views 做观点对照。
+  可为任意基金生成资讯检索计划，按来源等级保存可追溯证据；未经原文核验的搜索候选不进入简报。
   低可信度和 QDII 不展示精确预估；不提供估值结论或确定性买卖建议。
 
 instructions_file: SKILL.md
@@ -20,6 +21,7 @@ resources:
 
 scripts:
   - scripts/doctor.py         # 环境与数据源体检
+  - scripts/configure_holdings.py # 用户只发基金名称时自动生成本机清单
   - scripts/report.py         # 主入口：备齐全部数据（Markdown + JSON）
   - scripts/funddata.py       # 净值与位置指标
   - scripts/quotes.py         # 实时行情与日 K
@@ -28,7 +30,8 @@ scripts:
   - scripts/portfolio.py      # 相关性与集中度
   - scripts/render_html.py    # HTML 简报渲染
   - scripts/send_mail.py      # 本地 SMTP 直发
-  - scripts/run_daily.py      # 一键：抓数 → 渲染 → 发送
+  - scripts/run_daily.py      # 一键：抓数 → 证据加载 → 渲染 → 发送
+  - scripts/news_context.py   # 任意基金检索计划、白名单候选与证据校验
 
 requirements: requirements.txt
 

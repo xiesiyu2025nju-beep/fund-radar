@@ -1,6 +1,6 @@
 # Fund Radar（基金雷达）
 
-把自己持有的基金放进一张清单，Fund Radar 会抓取公开净值和代理行情，整理成一份可以直接查看或发到邮箱的持仓简报。
+把自己的基金名称发给 Agent，Fund Radar 会自动建立本机清单、抓取公开净值和可用代理行情，整理成一份可以直接查看或发到邮箱的持仓简报。
 
 它适合做每日复盘：今天大致发生了什么、基金处在自己的什么历史位置、几只基金近期是否在承受相似风险。它不会预测收益，也不会替你下单。
 
@@ -11,6 +11,7 @@
 - 最大回撤、距历史高点、历史分位和位置温度
 - 代理标的盘中行情，以及带可信度和回测结果的机械估算
 - 基金实际净值相关性、代理风险因子相关性、类别敞口和集中度
+- 来自监管机构、交易所、基金公司和白名单财经媒体的已核验资讯与原文链接
 - 一封适合手机阅读的 HTML 邮件简报
 
 QDII、主动基金或代理相关性不足时，简报不会硬给精确估算。代理行情只是参考，不等于基金当日净值。
@@ -36,15 +37,17 @@ https://github.com/xiesiyu2025nju-beep/fund-radar
 - 南方红利低波50ETF联接A
 - 泰康香港银行指数C
 
-请先核对基金代码和代理标的，再写入本地 watchlist.local.json。
+请运行 configure_holdings.py 自动核对基金代码并生成本地清单；无法唯一匹配时再让我从候选中确认，不要猜代码，也不要要求我手改 JSON。
 发件邮箱和收件邮箱都是：你的邮箱地址
-请设置为每个工作日 14:45 生成简报并发送邮件。
+请设置为每个工作日 14:35 开始运行，目标在 14:45 左右发送邮件。
+生成数据后先按 evidence 文件里的检索计划搜索资讯，只打开监管机构、交易所、基金公司官网、
+财联社和第一财经等白名单来源；核对原文和发布时间后再写入简报。搜索摘要不能当证据。
 
 先不要直接开始长期运行。请依次完成环境体检、生成一次简报、发送一封测试邮件，
 把检查结果、定时任务位置和失败日志位置告诉我。
 ```
 
-14:45 是一个比较实用的时间：A 股还没收盘，收到简报后还有时间核对信息。若你只想收盘后复盘，可以改成 15:10 以后。
+14:35 启动是为了给资讯检索和原文核验留出时间，目标在 14:45 左右送达。A 股还没收盘，收到后仍有时间核对信息。若只想收盘复盘，可以改成 15:10 以后。
 
 完整的配置步骤、邮箱授权码和后台运行注意事项见 [WorkBuddy 配置教程](references/workbuddy-setup.md)。
 
@@ -73,12 +76,13 @@ cd fund-radar
 pip install -r requirements.txt
 ```
 
-复制并修改持仓清单：
+直接用基金名称生成本机清单：
 
 ```powershell
-Copy-Item config\watchlist.example.json config\watchlist.local.json
+python scripts\configure_holdings.py "国泰黄金ETF联接A" "永赢先锋半导体智选混合C"
 python scripts\doctor.py
 python scripts\report.py
+python scripts\news_context.py
 python scripts\render_html.py
 ```
 
@@ -94,7 +98,7 @@ python scripts\run_daily.py
 python scripts\run_daily.py --send
 ```
 
-`config/watchlist.local.json`、`.mail_config.json`、`.env` 和 `cache/` 都已被 Git 忽略，不会随正常提交上传。
+`config/watchlist.local.json`、`config/sources.local.json`、`.mail_config.json`、`.env` 和 `cache/` 都已被 Git 忽略，不会随正常提交上传。
 
 ## 目录
 
@@ -126,6 +130,8 @@ fund-radar/
 ## 免责声明
 
 本项目只做公开数据整理和机械计算，不构成投资建议。公开数据可能延迟、缺失或出错，请以基金公司正式披露为准。
+
+资讯部分采用“候选—核验—引用”三段式：脚本可以为任意基金生成检索计划，并可选通过 Brave Search API 发现财联社、第一财经、监管机构、交易所和基金公司官网中的候选链接；搜索摘要不算证据，只有打开原文核实过的条目才会显示在简报中。详细规则见 `references/news-research.md`。
 
 ## License
 
